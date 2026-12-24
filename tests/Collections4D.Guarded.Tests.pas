@@ -7,6 +7,7 @@ uses
 
 type
   [TestFixture]
+  [Category('Collections4D.Guarded')]
   TGuardedCollectionTests = class
   public
     [Test]

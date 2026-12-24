@@ -10,6 +10,7 @@ uses
 
 type
   [TestFixture]
+  [Category('Collections4D.Container.Validation')]
   TContainerValidationTests = class
   private
     FBuilder: TContainerBuilder;

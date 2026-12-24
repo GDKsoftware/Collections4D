@@ -8,6 +8,7 @@ uses
 
 type
   [TestFixture]
+  [Category('Collections4D.Stack')]
   TStackTests = class
   private
     FStack: IStack<Integer>;

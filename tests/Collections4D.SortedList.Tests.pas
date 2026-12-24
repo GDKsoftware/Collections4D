@@ -23,6 +23,7 @@ type
   end;
 
   [TestFixture]
+  [Category('Collections4D.SortedList')]
   TSortedListTests = class
   private
     FList: ISortedList<Integer>;
@@ -72,6 +73,7 @@ type
   end;
 
   [TestFixture]
+  [Category('Collections4D.SortedList')]
   TSortedListOwnershipTests = class
   private
     FDestroyedCount: Integer;

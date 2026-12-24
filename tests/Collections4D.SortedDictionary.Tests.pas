@@ -10,6 +10,7 @@ uses
 
 type
   [TestFixture]
+  [Category('Collections4D.SortedDictionary')]
   TSortedDictionaryTests = class(TDictionaryContractTests)
   protected
     function CreateNumbers: IDictionary<Integer, string>; override;

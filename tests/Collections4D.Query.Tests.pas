@@ -8,6 +8,7 @@ uses
 
 type
   [TestFixture]
+  [Category('Collections4D.Query')]
   TQueryTests = class
   private
     class function Numbers(const Items: array of Integer): TQuery<Integer>; static;

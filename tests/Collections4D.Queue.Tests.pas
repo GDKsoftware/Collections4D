@@ -8,6 +8,7 @@ uses
 
 type
   [TestFixture]
+  [Category('Collections4D.Queue')]
   TQueueTests = class
   private
     FQueue: IQueue<Integer>;

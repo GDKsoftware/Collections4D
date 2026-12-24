@@ -10,6 +10,7 @@ uses
 
 type
   [TestFixture]
+  [Category('Collections4D.Container.Scope')]
   TContainerScopeTests = class
   private
     FBuilder: TContainerBuilder;

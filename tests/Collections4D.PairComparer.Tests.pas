@@ -7,6 +7,7 @@ uses
 
 type
   [TestFixture]
+  [Category('Collections4D.PairComparer')]
   TZipPairTests = class
   public
     [Test]

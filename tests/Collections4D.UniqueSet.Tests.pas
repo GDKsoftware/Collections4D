@@ -9,6 +9,7 @@ uses
 
 type
   [TestFixture]
+  [Category('Collections4D.UniqueSet')]
   TUniqueSetTests = class
   private
     FDestroyedCount: Integer;

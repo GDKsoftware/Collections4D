@@ -11,6 +11,7 @@ uses
 
 type
   [TestFixture]
+  [Category('Collections4D.Container.Registration')]
   TContainerRegistrationTests = class
   private
     FBuilder: TContainerBuilder;

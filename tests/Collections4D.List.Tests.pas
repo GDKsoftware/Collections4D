@@ -9,6 +9,7 @@ uses
 
 type
   [TestFixture]
+  [Category('Collections4D.List')]
   TListTests = class
   private
     FList: IList<Integer>;
@@ -75,6 +76,7 @@ type
   end;
 
   [TestFixture]
+  [Category('Collections4D.List')]
   TListOwnershipTests = class
   private
     FDestroyedCount: Integer;

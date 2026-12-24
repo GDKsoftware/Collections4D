@@ -96,6 +96,7 @@ type
   end;
 
   [TestFixture]
+  [Category('Collections4D.Dictionary')]
   TDictionaryTests = class(TDictionaryContractTests)
   protected
     function CreateNumbers: IDictionary<Integer, string>; override;
@@ -108,6 +109,7 @@ type
   end;
 
   [TestFixture]
+  [Category('Collections4D.Dictionary')]
   TToDictionaryTests = class
   private
     // A separate method: a comparer made next to a closure that captures it would keep itself alive.

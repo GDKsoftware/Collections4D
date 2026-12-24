@@ -10,6 +10,7 @@ uses
 
 type
   [TestFixture]
+  [Category('Collections4D.MultiMap')]
   TMultiMapTests = class
   private
     FDestroyedCount: Integer;

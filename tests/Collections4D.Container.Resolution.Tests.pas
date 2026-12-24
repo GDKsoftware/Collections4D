@@ -10,6 +10,7 @@ uses
 
 type
   [TestFixture]
+  [Category('Collections4D.Container.Resolution')]
   TContainerResolutionTests = class
   private
     FBuilder: TContainerBuilder;
