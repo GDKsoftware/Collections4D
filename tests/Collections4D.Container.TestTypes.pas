@@ -61,6 +61,9 @@ type
     ['{5E4C90B1-8F65-4DCE-B07A-41BF62D8E537}']
   end;
 
+  // Explicit values leave an enumeration without type information.
+  TSparseLevel = (Low = 1, High = 5);
+
   TConnection = class(TInterfacedObject, IConnection);
 
   TReport = class(TInterfacedObject, IReport)
@@ -151,6 +154,26 @@ type
   TUntypedService = class(TInterfacedObject, IOrderService)
   public
     constructor Create(const Buffer);
+  end;
+
+  TSparseService = class(TInterfacedObject, IOrderService)
+  public
+    constructor Create(const Level: TSparseLevel);
+  end;
+
+  TInheritedSparseService = class(TSparseService);
+
+  // Has no constructor of its own, only a method whose name starts like one.
+  TSparseReportingService = class(TInterfacedObject, IOrderService)
+  public
+    procedure CreateReport(const Level: TSparseLevel);
+  end;
+
+  // One constructor has no type information, the other one can be used.
+  TPartlySparseService = class(TInterfacedObject, IOrderService)
+  public
+    constructor Create(const Connection: IConnection); overload;
+    constructor Create(const Level: TSparseLevel); overload;
   end;
 
   TWithoutGuidService = class(TInterfacedObject, IOrderService)
@@ -309,6 +332,31 @@ end;
 { TUntypedService }
 
 constructor TUntypedService.Create(const Buffer);
+begin
+  inherited Create;
+end;
+
+{ TSparseService }
+
+constructor TSparseService.Create(const Level: TSparseLevel);
+begin
+  inherited Create;
+end;
+
+{ TSparseReportingService }
+
+procedure TSparseReportingService.CreateReport(const Level: TSparseLevel);
+begin
+end;
+
+{ TPartlySparseService }
+
+constructor TPartlySparseService.Create(const Connection: IConnection);
+begin
+  inherited Create;
+end;
+
+constructor TPartlySparseService.Create(const Level: TSparseLevel);
 begin
   inherited Create;
 end;

@@ -85,6 +85,14 @@ type
     [Test]
     procedure Build_UntypedParameter_IsNotAnInterface;
     [Test]
+    procedure Build_ConstructorWithoutTypeInfo_Raises;
+    [Test]
+    procedure Build_InheritedConstructorWithoutTypeInfo_NamesDeclaringClass;
+    [Test]
+    procedure Build_OtherMethodWithoutTypeInfo_IsAccepted;
+    [Test]
+    procedure Build_UsableConstructorBesideOneWithoutTypeInfo_IsUsed;
+    [Test]
     procedure Build_TwoErrors_ReportsBoth;
 
     [Test]
@@ -363,6 +371,38 @@ begin
   FBuilder.AddTransient<IOrderService, TUntypedService>;
 
   CheckBuildError(['TUntypedService.Create: parameter Buffer (untyped) is not an interface']);
+end;
+
+procedure TContainerValidationTests.Build_ConstructorWithoutTypeInfo_Raises;
+begin
+  FBuilder.AddTransient<IOrderService, TSparseService>;
+
+  CheckBuildError(['TSparseService.Create: a parameter has no type information']);
+end;
+
+procedure TContainerValidationTests.Build_InheritedConstructorWithoutTypeInfo_NamesDeclaringClass;
+begin
+  FBuilder.AddTransient<IOrderService, TInheritedSparseService>;
+
+  CheckBuildError(['TSparseService.Create: a parameter has no type information']);
+end;
+
+procedure TContainerValidationTests.Build_OtherMethodWithoutTypeInfo_IsAccepted;
+begin
+  FBuilder.AddTransient<IOrderService, TSparseReportingService>;
+
+  CheckBuildError([]);
+end;
+
+procedure TContainerValidationTests.Build_UsableConstructorBesideOneWithoutTypeInfo_IsUsed;
+begin
+  FBuilder.AddTransient<IOrderService, TPartlySparseService>;
+  FBuilder.AddTransient<IConnection, TConnection>;
+  const Container = FBuilder.Build;
+
+  const Plan = GetPlan(Container, 0);
+
+  Assert.AreEqual<NativeInt>(1, Length(Plan.Dependencies));
 end;
 
 procedure TContainerValidationTests.Build_TwoErrors_ReportsBoth;

@@ -46,6 +46,8 @@ type
   TConstructorChoice = record
     Candidate: TConstructorCandidate;
     IsAmbiguous: Boolean;
+    // Set when the search ended at a class whose only Create has no readable signature.
+    UnreadableClassName: string;
   end;
 
   // The choice for every class registration; a factory has none.
@@ -56,7 +58,8 @@ type
     FContext: TRttiContext;
     FUnnamedServices: TDictionary<TGUID, IRegistration>;
 
-    function FindConstructors(const ImplementationClass: TClass): TArray<TRttiMethod>;
+    function FindDeclaringType(const ImplementationClass: TClass): TRttiType;
+    function DeclaresUnreadableCreate(const RttiType: TRttiType): Boolean;
     function FindDeclaredConstructors(const RttiType: TRttiType): TArray<TRttiMethod>;
     function Examine(const Method: TRttiMethod): TConstructorCandidate;
     function ExamineParameter(const Parameter: TRttiParameter): TParameterSupply;
@@ -250,7 +253,20 @@ function TConstructorSelector.Choose(const ImplementationClass: TClass): TConstr
 begin
   Result := Default(TConstructorChoice);
 
-  for var Method in FindConstructors(ImplementationClass) do
+  const DeclaringType = FindDeclaringType(ImplementationClass);
+  if not Assigned(DeclaringType) then
+  begin
+    Exit;
+  end;
+
+  const Constructors = FindDeclaredConstructors(DeclaringType);
+  if Constructors = nil then
+  begin
+    Result.UnreadableClassName := DeclaringType.Name;
+    Exit;
+  end;
+
+  for var Method in Constructors do
   begin
     const Candidate = Examine(Method);
     if Candidate.IsBetterThan(Result.Candidate) then
@@ -268,16 +284,31 @@ begin
   end;
 end;
 
-function TConstructorSelector.FindConstructors(const ImplementationClass: TClass): TArray<TRttiMethod>;
+function TConstructorSelector.FindDeclaringType(const ImplementationClass: TClass): TRttiType;
 begin
-  Result := nil;
-  var RttiType: TRttiType := FContext.GetType(ImplementationClass);
+  Result := FContext.GetType(ImplementationClass);
 
-  while (Result = nil) and Assigned(RttiType) do
+  while Assigned(Result) and (FindDeclaredConstructors(Result) = nil) and not DeclaresUnreadableCreate(Result) do
   begin
-    Result := FindDeclaredConstructors(RttiType);
-    RttiType := RttiType.BaseType;
+    Result := Result.BaseType;
   end;
+end;
+
+function TConstructorSelector.DeclaresUnreadableCreate(const RttiType: TRttiType): Boolean;
+begin
+  // A parameter without type information leaves only the name: RTTI does not even say it is a constructor.
+  for var Method in RttiType.GetDeclaredMethods do
+  begin
+    const IsUnreadableCreate = (SameText(Method.Name, 'Create') and
+                                not Method.HasExtendedInfo and
+                                (Method.Visibility in [mvPublic, mvPublished]));
+    if IsUnreadableCreate then
+    begin
+      Exit(True);
+    end;
+  end;
+
+  Result := False;
 end;
 
 function TConstructorSelector.FindDeclaredConstructors(const RttiType: TRttiType): TArray<TRttiMethod>;
@@ -489,6 +520,14 @@ end;
 procedure TDependencyCheck.Examine(const Registration: IRegistration; const Choice: TConstructorChoice);
 begin
   const ImplementationName = Registration.ImplementationClass.ClassName;
+  const IsUnreadable = (not Choice.UnreadableClassName.IsEmpty);
+  if IsUnreadable then
+  begin
+    const Line = Format(ConstructorWithoutTypeInfoMessage, [Choice.UnreadableClassName]);
+    FProblems.Add(Line);
+    Exit;
+  end;
+
   const Method = Choice.Candidate.Method;
   if not Assigned(Method) then
   begin

@@ -27,6 +27,7 @@ resourcestring
   AmbiguousConstructorsMessage = '%s (ambiguous constructors)';
   ParameterNotInterfaceMessage = '%s.%s: parameter %s (%s) is not an interface';
   NoConstructorMessage = '%s: no public constructor is available through RTTI';
+  ConstructorWithoutTypeInfoMessage = '%s.Create: a parameter has no type information';
   UntypedParameterName = 'untyped';
 
 implementation
