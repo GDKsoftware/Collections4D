@@ -54,6 +54,8 @@ type
     [Test]
     procedure Sort_Comparer_UsesComparer;
     [Test]
+    procedure Sort_NilComparer_SortsAscending;
+    [Test]
     procedure Contains_PerElementType_FindsValue;
     [Test]
     procedure NewList_Comparer_IsUsedForSearching;
@@ -301,6 +303,16 @@ begin
   FList.AddRange([3, 1, 2]);
 
   FList.Sort;
+
+  AssertItems('1,2,3', FList.ToArray);
+end;
+
+procedure TListTests.Sort_NilComparer_SortsAscending;
+begin
+  FList.AddRange([3, 1, 2]);
+  const Comparer: IComparer<Integer> = nil;
+
+  FList.Sort(Comparer);
 
   AssertItems('1,2,3', FList.ToArray);
 end;

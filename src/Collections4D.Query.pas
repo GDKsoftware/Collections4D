@@ -28,6 +28,7 @@ type
     function Where(const Predicate: TPredicate<T>): TQuery<T>;
 
     function Ordered: TQuery<T>; overload;
+    // A nil comparer means TComparer<T>.Default.
     function Ordered(const Comparer: IComparer<T>): TQuery<T>; overload;
     function Ordered(const Comparison: TComparison<T>): TQuery<T>; overload;
 
@@ -123,7 +124,11 @@ function TQuery<T>.Ordered(const Comparer: IComparer<T>): TQuery<T>;
 begin
   // Anonymous methods in a record cannot capture Self, so the values they need are copied to locals.
   const Source = FItems;
-  const ElementComparer = Comparer;
+  var ElementComparer := Comparer;
+  if not Assigned(ElementComparer) then
+  begin
+    ElementComparer := TComparer<T>.Default;
+  end;
 
   var Positions: TArray<Integer>;
   SetLength(Positions, Count);

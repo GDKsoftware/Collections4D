@@ -61,6 +61,7 @@ type
     procedure Clear;
 
     procedure Sort; overload;
+    // A nil comparer means TComparer<T>.Default.
     procedure Sort(const Comparer: IComparer<T>); overload;
 
     // A view that follows the list and cannot change it.

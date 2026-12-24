@@ -319,9 +319,15 @@ end;
 
 procedure TGuardedList<T>.Sort(const Comparer: IComparer<T>);
 begin
+  var Order := Comparer;
+  if not Assigned(Order) then
+  begin
+    Order := TComparer<T>.Default;
+  end;
+
   Lock;
   try
-    FItems.Sort(Comparer);
+    FItems.Sort(Order);
   finally
     Unlock;
   end;

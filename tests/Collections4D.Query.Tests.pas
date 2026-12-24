@@ -27,6 +27,8 @@ type
     [Test]
     procedure Ordered_Comparer_IsUsed;
     [Test]
+    procedure Ordered_NilComparer_SortsAscending;
+    [Test]
     procedure Ordered_LeavesSourceUnchanged;
 
     [Test]
@@ -200,6 +202,16 @@ begin
   const Query = Numbers([3, 1, 2]);
 
   const Actual = Query.Ordered;
+
+  Assert.AreEqual('1,2,3', AsText(Actual));
+end;
+
+procedure TQueryTests.Ordered_NilComparer_SortsAscending;
+begin
+  const Query = Numbers([3, 1, 2]);
+  const Comparer: IComparer<Integer> = nil;
+
+  const Actual = Query.Ordered(Comparer);
 
   Assert.AreEqual('1,2,3', AsText(Actual));
 end;
