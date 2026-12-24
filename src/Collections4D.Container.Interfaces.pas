@@ -3,7 +3,8 @@ unit Collections4D.Container.Interfaces;
 interface
 
 uses
-  System.TypInfo;
+  System.TypInfo,
+  System.Rtti;
 
 type
   {$SCOPEDENUMS ON}
@@ -45,6 +46,29 @@ type
 
     // A copy in order of registration.
     function GetRegistrations: TArray<IRegistration>;
+  end;
+
+  // How a registered class is constructed. It never changes.
+  IConstructionPlan = interface
+    ['{C71E5A39-2D84-4B0F-A6C3-58F19D0B7E24}']
+    function GetImplementationClass: TClass;
+    // Only valid as long as the model that handed out the plan exists.
+    function GetConstructorMethod: TRttiMethod;
+    // One registration for every parameter of the constructor, in order of declaration.
+    function GetDependencies: TArray<IRegistration>;
+
+    property ImplementationClass: TClass read GetImplementationClass;
+    property ConstructorMethod: TRttiMethod read GetConstructorMethod;
+    property Dependencies: TArray<IRegistration> read GetDependencies;
+  end;
+
+  // The validated registrations of one container. It never changes.
+  IContainerModel = interface
+    ['{E20B9F64-7A15-4C3D-9E82-04D6A1C5B37F}']
+    // A copy in order of registration.
+    function GetRegistrations: TArray<IRegistration>;
+    // False for a factory registration, which has no plan.
+    function TryGetPlan(const Registration: IRegistration; out Plan: IConstructionPlan): Boolean;
   end;
 
 implementation
