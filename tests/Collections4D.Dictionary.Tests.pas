@@ -10,6 +10,7 @@ uses
   Collections4D.Exceptions,
   Collections4D.Interfaces,
   Collections4D.Query,
+  Collections4D.Query.Factory,
   Collections4D.Factory,
   Collections4D.TestThreads,
   Collections4D.TestObjects;
@@ -730,17 +731,17 @@ end;
 
 procedure TToDictionaryTests.ToDictionary_InChain_Works;
 begin
-  const Texts = TQuery.Range(1, 5)
-    .Where(
-      function(Number: Integer): Boolean
-      begin
-        Result := (Number > 2);
-      end)
-    .ToDictionary<string>(
-      function(Number: Integer): string
-      begin
-        Result := IntToStr(Number);
-      end);
+  const Large = TQuery.Range(1, 5).Where(
+    function(Number: Integer): Boolean
+    begin
+      Result := (Number > 2);
+    end);
+
+  const Texts = TQuery.ToDictionary<string, Integer>(Large,
+    function(Number: Integer): string
+    begin
+      Result := IntToStr(Number);
+    end);
 
   Assert.AreEqual(3, Texts.Count);
   Assert.AreEqual(4, Texts['4']);
@@ -751,7 +752,7 @@ begin
   Assert.WillRaise(
     procedure
     begin
-      TQuery.Range(1, 3).ToDictionary<Integer>(
+      TQuery.ToDictionary<Integer, Integer>(TQuery.Range(1, 3),
         function(Number: Integer): Integer
         begin
           Result := Number mod 2;
@@ -768,7 +769,7 @@ begin
   Assert.WillRaise(
     procedure
     begin
-      Query.ToDictionary<Integer>(
+      TQuery.ToDictionary<Integer, Integer>(Query,
         function(Number: Integer): Integer
         begin
           Result := Number;
@@ -783,7 +784,8 @@ begin
   var DestroyedCount := 0;
   const Element = TTrackedObject.Create(@DestroyedCount);
   try
-    var Lookup := TQuery.From<TTrackedObject>([Element]).ToDictionary<Integer>(
+    const Elements = TQuery.From<TTrackedObject>([Element]);
+    var Lookup := TQuery.ToDictionary<Integer, TTrackedObject>(Elements,
       function(Item: TTrackedObject): Integer
       begin
         Result := 1;

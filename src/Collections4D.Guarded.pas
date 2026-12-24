@@ -9,6 +9,7 @@ uses
   System.Rtti,
   System.Generics.Defaults,
   Collections4D.Interfaces,
+  Collections4D.Query,
   Collections4D.Enumerator;
 
 type

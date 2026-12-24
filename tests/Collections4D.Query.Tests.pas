@@ -10,7 +10,8 @@ uses
   DUnitX.TestFramework,
   Collections4D.Exceptions,
   Collections4D.Interfaces,
-  Collections4D.Query;
+  Collections4D.Query,
+  Collections4D.Query.Factory;
 
 type
   [TestFixture]

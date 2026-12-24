@@ -77,6 +77,7 @@
         <DCCReference Include="..\src\Collections4D.Enumerator.pas"/>
         <DCCReference Include="..\src\Collections4D.Interfaces.pas"/>
         <DCCReference Include="..\src\Collections4D.Query.pas"/>
+        <DCCReference Include="..\src\Collections4D.Query.Factory.pas"/>
         <DCCReference Include="Collections4D.Query.Tests.pas"/>
         <DCCReference Include="..\src\Collections4D.Guarded.pas"/>
         <DCCReference Include="..\src\Collections4D.Queue.pas"/>

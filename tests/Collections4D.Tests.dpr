@@ -11,6 +11,7 @@ uses
   Collections4D.Enumerator in '..\src\Collections4D.Enumerator.pas',
   Collections4D.Interfaces in '..\src\Collections4D.Interfaces.pas',
   Collections4D.Query in '..\src\Collections4D.Query.pas',
+  Collections4D.Query.Factory in '..\src\Collections4D.Query.Factory.pas',
   Collections4D.Guarded in '..\src\Collections4D.Guarded.pas',
   Collections4D.Queue in '..\src\Collections4D.Queue.pas',
   Collections4D.Stack in '..\src\Collections4D.Stack.pas',

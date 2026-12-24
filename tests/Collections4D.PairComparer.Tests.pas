@@ -6,7 +6,7 @@ uses
   System.Generics.Collections,
   DUnitX.TestFramework,
   Collections4D.Interfaces,
-  Collections4D.Query;
+  Collections4D.Query.Factory;
 
 type
   [TestFixture]

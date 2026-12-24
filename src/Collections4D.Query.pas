@@ -8,85 +8,517 @@ uses
   System.Generics.Defaults,
   System.Generics.Collections,
   Collections4D.Exceptions,
-  Collections4D.Interfaces,
-  Collections4D.PairComparer;
+  Collections4D.Enumerator;
 
 type
-  // Creates queries over arrays and generated values.
-  TQuery = record
+  // A sequence of values. Every step runs immediately and returns a new query; the source array is never changed.
+  TQuery<T> = record
   private
-    class procedure GuardAmount(const Amount: Integer); static;
+    FItems: TArray<T>;
+    FComparer: IEqualityComparer<T>;
+
+    function GetCount: Integer;
+    function GetIsEmpty: Boolean;
+    function GetEqualityComparer: IEqualityComparer<T>;
+    function Derive(const Items: TArray<T>): TQuery<T>;
+    function Slice(const Start: Integer; const Amount: Integer): TQuery<T>;
+    function Unique: TQuery<T>;
 
   public
-    // The query works on a copy of Items.
-    class function From<T>(const Items: TArray<T>): TQuery<T>; static;
-    class function Range(const Start: Integer; const Amount: Integer): TQuery<Integer>; static;
-    class function Repeated<T>(const Value: T; const Amount: Integer): TQuery<T>; static;
-    // The result has as many pairs as the shortest of the two sides has items.
-    class function Zip<A, B>(const Left: TQuery<A>; const Right: TQuery<B>): TQuery<TPair<A, B>>; static;
+    // A nil comparer means TEqualityComparer<T>.Default. The query keeps a reference to Items.
+    constructor Create(const Items: TArray<T>; const Comparer: IEqualityComparer<T> = nil);
+
+    function Where(const Predicate: TPredicate<T>): TQuery<T>;
+
+    function Ordered: TQuery<T>; overload;
+    function Ordered(const Comparer: IComparer<T>): TQuery<T>; overload;
+    function Ordered(const Comparison: TComparison<T>): TQuery<T>; overload;
+
+    function Skip(const Amount: Integer): TQuery<T>;
+    function Take(const Amount: Integer): TQuery<T>;
+    function SkipLast(const Amount: Integer): TQuery<T>;
+    function TakeLast(const Amount: Integer): TQuery<T>;
+
+    function Concat(const Other: TQuery<T>): TQuery<T>;
+    function Union(const Other: TQuery<T>): TQuery<T>;
+    function Intersect(const Other: TQuery<T>): TQuery<T>;
+    function DefaultIfEmpty(const DefaultValue: T): TQuery<T>;
+
+    function First: T; overload;
+    function First(const Predicate: TPredicate<T>): T; overload;
+    function FirstOrDefault(const DefaultValue: T): T; overload;
+    function FirstOrDefault(const Predicate: TPredicate<T>; const DefaultValue: T): T; overload;
+    function TryGetFirst(out Value: T): Boolean; overload;
+    function TryGetFirst(const Predicate: TPredicate<T>; out Value: T): Boolean; overload;
+
+    function Last: T; overload;
+    function Last(const Predicate: TPredicate<T>): T; overload;
+    function LastOrDefault(const DefaultValue: T): T; overload;
+    function LastOrDefault(const Predicate: TPredicate<T>; const DefaultValue: T): T; overload;
+    function TryGetLast(out Value: T): Boolean; overload;
+    function TryGetLast(const Predicate: TPredicate<T>; out Value: T): Boolean; overload;
+
+    function Single: T; overload;
+    function Single(const Predicate: TPredicate<T>): T; overload;
+    function SingleOrDefault(const DefaultValue: T): T; overload;
+    function SingleOrDefault(const Predicate: TPredicate<T>; const DefaultValue: T): T; overload;
+    function TryGetSingle(out Value: T): Boolean; overload;
+    function TryGetSingle(const Predicate: TPredicate<T>; out Value: T): Boolean; overload;
+
+    function ElementAt(const Index: Integer): T;
+    function ElementAtOrDefault(const Index: Integer; const DefaultValue: T): T;
+    function TryGetElementAt(const Index: Integer; out Value: T): Boolean;
+
+    function Any: Boolean; overload;
+    function Any(const Predicate: TPredicate<T>): Boolean; overload;
+    function All(const Predicate: TPredicate<T>): Boolean;
+    function Contains(const Value: T): Boolean;
+
+    function Aggregate(const Combine: TFunc<T, T, T>): T;
+    procedure ForEach(const Action: TProc<T>);
+    function ToArray: TArray<T>;
+    function GetEnumerator: TSnapshotEnumerator<T>;
+
+    property Count: Integer read GetCount;
+    property IsEmpty: Boolean read GetIsEmpty;
   end;
 
 implementation
 
-{ TQuery }
+{ TQuery<T> }
 
-class function TQuery.From<T>(const Items: TArray<T>): TQuery<T>;
+constructor TQuery<T>.Create(const Items: TArray<T>; const Comparer: IEqualityComparer<T>);
 begin
-  const Snapshot = Copy(Items);
-  Result := TQuery<T>.Create(Snapshot);
+  FItems    := Items;
+  FComparer := Comparer;
 end;
 
-class function TQuery.Range(const Start: Integer; const Amount: Integer): TQuery<Integer>;
+function TQuery<T>.Where(const Predicate: TPredicate<T>): TQuery<T>;
 begin
-  GuardAmount(Amount);
-  const ExceedsInteger = (Int64(Start) + Amount - 1 > High(Integer));
-  if ExceedsInteger then
-    raise EArgumentOutOfRangeException.CreateFmt(RangeTooLargeMessage, [Amount, Start]);
+  var Matches: TArray<T>;
+  SetLength(Matches, Count);
 
-  var Numbers: TArray<Integer>;
-  SetLength(Numbers, Amount);
-  for var Index := 0 to Amount - 1 do
+  var MatchCount := 0;
+  for var Element in FItems do
   begin
-    Numbers[Index] := Start + Index;
+    if Predicate(Element) then
+    begin
+      Matches[MatchCount] := Element;
+      Inc(MatchCount);
+    end;
   end;
 
-  Result := TQuery<Integer>.Create(Numbers);
+  SetLength(Matches, MatchCount);
+  Result := Derive(Matches);
 end;
 
-class function TQuery.Repeated<T>(const Value: T; const Amount: Integer): TQuery<T>;
+function TQuery<T>.Ordered: TQuery<T>;
 begin
-  GuardAmount(Amount);
+  Result := Ordered(TComparer<T>.Default);
+end;
 
-  var Values: TArray<T>;
-  SetLength(Values, Amount);
-  for var Index := 0 to Amount - 1 do
+function TQuery<T>.Ordered(const Comparer: IComparer<T>): TQuery<T>;
+begin
+  // Anonymous methods in a record cannot capture Self, so the values they need are copied to locals.
+  const Source = FItems;
+  const ElementComparer = Comparer;
+
+  var Positions: TArray<Integer>;
+  SetLength(Positions, Count);
+  for var Index := 0 to High(Positions) do
   begin
-    Values[Index] := Value;
+    Positions[Index] := Index;
   end;
 
-  Result := TQuery<T>.Create(Values);
-end;
+  // The RTL sort is not stable; the original position decides between equal items.
+  const PositionComparer = TComparer<Integer>.Construct(
+    function(const Left, Right: Integer): Integer
+    begin
+      Result := ElementComparer.Compare(Source[Left], Source[Right]);
+      const IsTie = (Result = 0);
+      if IsTie then
+      begin
+        Result := Left - Right;
+      end;
+    end);
+  TArray.Sort<Integer>(Positions, PositionComparer);
 
-class function TQuery.Zip<A, B>(const Left: TQuery<A>; const Right: TQuery<B>): TQuery<TPair<A, B>>;
-begin
-  var Pairs: TArray<TPair<A, B>>;
-  const PairCount = Min(Left.Count, Right.Count);
-  SetLength(Pairs, PairCount);
-  for var Index := 0 to PairCount - 1 do
+  var Sorted: TArray<T>;
+  SetLength(Sorted, Count);
+  for var Index := 0 to High(Positions) do
   begin
-    Pairs[Index].Key   := Left.ElementAt(Index);
-    Pairs[Index].Value := Right.ElementAt(Index);
+    Sorted[Index] := Source[Positions[Index]];
   end;
 
-  const Comparer: IEqualityComparer<TPair<A, B>> = TPairComparer<A, B>.Create(nil);
-  Result := TQuery<TPair<A, B>>.Create(Pairs, Comparer);
+  Result := Derive(Sorted);
 end;
 
-class procedure TQuery.GuardAmount(const Amount: Integer);
+function TQuery<T>.Ordered(const Comparison: TComparison<T>): TQuery<T>;
 begin
-  const IsNegative = (Amount < 0);
-  if IsNegative then
-    raise EArgumentOutOfRangeException.CreateFmt(NegativeAmountMessage, [Amount]);
+  const Comparer = TComparer<T>.Construct(Comparison);
+  Result := Ordered(Comparer);
+end;
+
+function TQuery<T>.Skip(const Amount: Integer): TQuery<T>;
+begin
+  Result := Slice(Amount, Count);
+end;
+
+function TQuery<T>.Take(const Amount: Integer): TQuery<T>;
+begin
+  Result := Slice(0, Amount);
+end;
+
+function TQuery<T>.SkipLast(const Amount: Integer): TQuery<T>;
+begin
+  Result := Slice(0, Count - Max(Amount, 0));
+end;
+
+function TQuery<T>.TakeLast(const Amount: Integer): TQuery<T>;
+begin
+  Result := Slice(Count - Max(Amount, 0), Amount);
+end;
+
+function TQuery<T>.Concat(const Other: TQuery<T>): TQuery<T>;
+begin
+  var Combined: TArray<T>;
+  SetLength(Combined, Count + Other.Count);
+  for var Index := 0 to Count - 1 do
+  begin
+    Combined[Index] := FItems[Index];
+  end;
+  for var Index := 0 to Other.Count - 1 do
+  begin
+    Combined[Count + Index] := Other.FItems[Index];
+  end;
+
+  Result := Derive(Combined);
+end;
+
+function TQuery<T>.Union(const Other: TQuery<T>): TQuery<T>;
+begin
+  const Combined = Concat(Other);
+  Result := Combined.Unique;
+end;
+
+function TQuery<T>.Intersect(const Other: TQuery<T>): TQuery<T>;
+begin
+  const OtherValues = TDictionary<T, Boolean>.Create(GetEqualityComparer);
+  try
+    for var Element in Other.FItems do
+    begin
+      OtherValues.AddOrSetValue(Element, True);
+    end;
+
+    const Shared = Where(
+      function(Element: T): Boolean
+      begin
+        Result := OtherValues.ContainsKey(Element);
+      end);
+    Result := Shared.Unique;
+  finally
+    OtherValues.Free;
+  end;
+end;
+
+function TQuery<T>.DefaultIfEmpty(const DefaultValue: T): TQuery<T>;
+begin
+  if IsEmpty then
+  begin
+    Result := Derive([DefaultValue]);
+  end
+  else
+  begin
+    Result := Self;
+  end;
+end;
+
+function TQuery<T>.First: T;
+begin
+  if not TryGetFirst(Result) then
+    raise EEmptyCollection.Create(EmptyCollectionMessage);
+end;
+
+function TQuery<T>.First(const Predicate: TPredicate<T>): T;
+begin
+  if not TryGetFirst(Predicate, Result) then
+    raise ENoMatch.Create(NoMatchMessage);
+end;
+
+function TQuery<T>.FirstOrDefault(const DefaultValue: T): T;
+begin
+  if not TryGetFirst(Result) then
+  begin
+    Result := DefaultValue;
+  end;
+end;
+
+function TQuery<T>.FirstOrDefault(const Predicate: TPredicate<T>; const DefaultValue: T): T;
+begin
+  if not TryGetFirst(Predicate, Result) then
+  begin
+    Result := DefaultValue;
+  end;
+end;
+
+function TQuery<T>.TryGetFirst(out Value: T): Boolean;
+begin
+  Result := TryGetElementAt(0, Value);
+end;
+
+function TQuery<T>.TryGetFirst(const Predicate: TPredicate<T>; out Value: T): Boolean;
+begin
+  for var Element in FItems do
+  begin
+    if Predicate(Element) then
+    begin
+      Value := Element;
+      Exit(True);
+    end;
+  end;
+
+  Value  := Default(T);
+  Result := False;
+end;
+
+function TQuery<T>.Last: T;
+begin
+  if not TryGetLast(Result) then
+    raise EEmptyCollection.Create(EmptyCollectionMessage);
+end;
+
+function TQuery<T>.Last(const Predicate: TPredicate<T>): T;
+begin
+  if not TryGetLast(Predicate, Result) then
+    raise ENoMatch.Create(NoMatchMessage);
+end;
+
+function TQuery<T>.LastOrDefault(const DefaultValue: T): T;
+begin
+  if not TryGetLast(Result) then
+  begin
+    Result := DefaultValue;
+  end;
+end;
+
+function TQuery<T>.LastOrDefault(const Predicate: TPredicate<T>; const DefaultValue: T): T;
+begin
+  if not TryGetLast(Predicate, Result) then
+  begin
+    Result := DefaultValue;
+  end;
+end;
+
+function TQuery<T>.TryGetLast(out Value: T): Boolean;
+begin
+  Result := TryGetElementAt(Count - 1, Value);
+end;
+
+function TQuery<T>.TryGetLast(const Predicate: TPredicate<T>; out Value: T): Boolean;
+begin
+  for var Index := Count - 1 downto 0 do
+  begin
+    if Predicate(FItems[Index]) then
+    begin
+      Value := FItems[Index];
+      Exit(True);
+    end;
+  end;
+
+  Value  := Default(T);
+  Result := False;
+end;
+
+function TQuery<T>.Single: T;
+begin
+  if not TryGetSingle(Result) then
+    raise EEmptyCollection.Create(EmptyCollectionMessage);
+end;
+
+function TQuery<T>.Single(const Predicate: TPredicate<T>): T;
+begin
+  if not TryGetSingle(Predicate, Result) then
+    raise ENoMatch.Create(NoMatchMessage);
+end;
+
+function TQuery<T>.SingleOrDefault(const DefaultValue: T): T;
+begin
+  if not TryGetSingle(Result) then
+  begin
+    Result := DefaultValue;
+  end;
+end;
+
+function TQuery<T>.SingleOrDefault(const Predicate: TPredicate<T>; const DefaultValue: T): T;
+begin
+  if not TryGetSingle(Predicate, Result) then
+  begin
+    Result := DefaultValue;
+  end;
+end;
+
+function TQuery<T>.TryGetSingle(out Value: T): Boolean;
+begin
+  const HasMultiple = (Count > 1);
+  if HasMultiple then
+    raise EMultipleMatches.Create(MultipleMatchesMessage);
+
+  Result := TryGetFirst(Value);
+end;
+
+function TQuery<T>.TryGetSingle(const Predicate: TPredicate<T>; out Value: T): Boolean;
+begin
+  const Matches = Where(Predicate);
+  Result := Matches.TryGetSingle(Value);
+end;
+
+function TQuery<T>.ElementAt(const Index: Integer): T;
+begin
+  if not TryGetElementAt(Index, Result) then
+    raise EIndexOutOfRange.CreateFmt(IndexOutOfRangeMessage, [Index, Count]);
+end;
+
+function TQuery<T>.ElementAtOrDefault(const Index: Integer; const DefaultValue: T): T;
+begin
+  if not TryGetElementAt(Index, Result) then
+  begin
+    Result := DefaultValue;
+  end;
+end;
+
+function TQuery<T>.TryGetElementAt(const Index: Integer; out Value: T): Boolean;
+begin
+  Result := (Index >= 0) and (Index < Count);
+  if Result then
+  begin
+    Value := FItems[Index];
+  end
+  else
+  begin
+    Value := Default(T);
+  end;
+end;
+
+function TQuery<T>.Any: Boolean;
+begin
+  Result := not IsEmpty;
+end;
+
+function TQuery<T>.Any(const Predicate: TPredicate<T>): Boolean;
+begin
+  var Match: T;
+  Result := TryGetFirst(Predicate, Match);
+end;
+
+function TQuery<T>.All(const Predicate: TPredicate<T>): Boolean;
+begin
+  for var Element in FItems do
+  begin
+    if not Predicate(Element) then
+      Exit(False);
+  end;
+
+  Result := True;
+end;
+
+function TQuery<T>.Contains(const Value: T): Boolean;
+begin
+  const Comparer = GetEqualityComparer;
+  for var Element in FItems do
+  begin
+    if Comparer.Equals(Element, Value) then
+      Exit(True);
+  end;
+
+  Result := False;
+end;
+
+function TQuery<T>.Aggregate(const Combine: TFunc<T, T, T>): T;
+begin
+  Result := First;
+  for var Index := 1 to Count - 1 do
+  begin
+    Result := Combine(Result, FItems[Index]);
+  end;
+end;
+
+procedure TQuery<T>.ForEach(const Action: TProc<T>);
+begin
+  for var Element in FItems do
+  begin
+    Action(Element);
+  end;
+end;
+
+function TQuery<T>.ToArray: TArray<T>;
+begin
+  Result := Copy(FItems);
+end;
+
+function TQuery<T>.GetEnumerator: TSnapshotEnumerator<T>;
+begin
+  Result := TSnapshotEnumerator<T>.Create(FItems);
+end;
+
+function TQuery<T>.GetCount: Integer;
+begin
+  Result := Length(FItems);
+end;
+
+function TQuery<T>.GetIsEmpty: Boolean;
+begin
+  Result := (Count = 0);
+end;
+
+function TQuery<T>.GetEqualityComparer: IEqualityComparer<T>;
+begin
+  if Assigned(FComparer) then
+  begin
+    Result := FComparer;
+  end
+  else
+  begin
+    Result := TEqualityComparer<T>.Default;
+  end;
+end;
+
+function TQuery<T>.Derive(const Items: TArray<T>): TQuery<T>;
+begin
+  Result := TQuery<T>.Create(Items, FComparer);
+end;
+
+// Start and Amount may fall outside the sequence; they are clipped to it.
+function TQuery<T>.Slice(const Start: Integer; const Amount: Integer): TQuery<T>;
+begin
+  const ClippedStart = EnsureRange(Start, 0, Count);
+  const ClippedAmount = EnsureRange(Amount, 0, Count - ClippedStart);
+
+  const Part = Copy(FItems, ClippedStart, ClippedAmount);
+  Result := Derive(Part);
+end;
+
+function TQuery<T>.Unique: TQuery<T>;
+begin
+  const Seen = TDictionary<T, Boolean>.Create(GetEqualityComparer);
+  try
+    var Values: TArray<T>;
+    SetLength(Values, Count);
+
+    var ValueCount := 0;
+    for var Element in FItems do
+    begin
+      if Seen.TryAdd(Element, True) then
+      begin
+        Values[ValueCount] := Element;
+        Inc(ValueCount);
+      end;
+    end;
+
+    SetLength(Values, ValueCount);
+    Result := Derive(Values);
+  finally
+    Seen.Free;
+  end;
 end;
 
 end.
