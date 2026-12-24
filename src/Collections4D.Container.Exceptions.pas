@@ -30,6 +30,17 @@ resourcestring
   ConstructorWithoutTypeInfoMessage = '%s.Create: a parameter has no type information';
   UntypedParameterName = 'untyped';
 
+  // The messages of EResolve start with the path to the service that failed, like the lines above.
+  ScopedOutsideScopeMessage = '%s (scoped service outside a scope)';
+  FactoryReturnedNilMessage = '%s (the factory returned nil)';
+  FactoryResultUnsupportedMessage = '%s (the factory result does not support the interface)';
+  ClassResultUnsupportedMessage = '%s (class %s does not provide the interface)';
+
+  UnsupportedLifetimeMessage = 'Unsupported lifetime: %d';
+  ContainerNotBuiltMessage = 'The container was not obtained through TContainerBuilder.Build';
+  ScopeNotCreatedMessage = 'The scope was not obtained through TContainer.CreateScope';
+  ResolverNotAssignedMessage = 'The resolver was not passed to a factory by a container';
+
 implementation
 
 end.

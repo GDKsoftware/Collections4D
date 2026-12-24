@@ -3,9 +3,18 @@ unit Collections4D.Container.Validation;
 interface
 
 uses
+  System.TypInfo,
   Collections4D.Container.Interfaces;
 
 type
+  // How services, and the paths from one to the next, read in the messages of the container.
+  TServiceDescription = class
+  public
+    class function Describe(const Registration: IRegistration): string; overload; static;
+    class function Describe(const InterfaceType: PTypeInfo; const Name: string): string; overload; static;
+    class function JoinPath(const Services: TArray<string>): string; static;
+  end;
+
   TContainerValidation = class
   public
     // Raises EContainerBuild with one line for every problem.
@@ -16,7 +25,6 @@ implementation
 
 uses
   System.SysUtils,
-  System.TypInfo,
   System.Rtti,
   System.Generics.Collections,
   Collections4D.Container.Exceptions;
@@ -90,8 +98,6 @@ type
   TDependencyPath = class
   private
     FSteps: TList<IRegistration>;
-
-    class function DescribeService(const Registration: IRegistration): string; static;
 
   public
     constructor Create;
@@ -173,6 +179,29 @@ type
     function GetRegistrations: TArray<IRegistration>;
     function TryGetPlan(const Registration: IRegistration; out Plan: IConstructionPlan): Boolean;
   end;
+
+{ TServiceDescription }
+
+class function TServiceDescription.Describe(const Registration: IRegistration): string;
+begin
+  Result := Describe(Registration.InterfaceType, Registration.Name);
+end;
+
+class function TServiceDescription.Describe(const InterfaceType: PTypeInfo; const Name: string): string;
+begin
+  Result := GetTypeName(InterfaceType);
+
+  const IsNamed = (not Name.IsEmpty);
+  if IsNamed then
+  begin
+    Result := Format('%s("%s")', [Result, Name]);
+  end;
+end;
+
+class function TServiceDescription.JoinPath(const Services: TArray<string>): string;
+begin
+  Result := string.Join(' -> ', Services);
+end;
 
 { TContainerValidation }
 
@@ -409,17 +438,6 @@ end;
 
 { TDependencyPath }
 
-class function TDependencyPath.DescribeService(const Registration: IRegistration): string;
-begin
-  Result := GetTypeName(Registration.InterfaceType);
-
-  const IsNamed = (not Registration.Name.IsEmpty);
-  if IsNamed then
-  begin
-    Result := Format('%s("%s")', [Result, Registration.Name]);
-  end;
-end;
-
 constructor TDependencyPath.Create;
 begin
   inherited Create;
@@ -452,17 +470,17 @@ begin
   var Services: TArray<string> := nil;
   for var Index: Integer := FirstStep to Integer(FSteps.Count) - 1 do
   begin
-    const Service = DescribeService(FSteps[Index]);
+    const Service = TServiceDescription.Describe(FSteps[Index]);
     Services := Services + [Service];
   end;
   Services := Services + [LastService];
 
-  Result := string.Join(' -> ', Services);
+  Result := TServiceDescription.JoinPath(Services);
 end;
 
 function TDependencyPath.Describe(const FirstStep: Integer; const LastService: IRegistration): string;
 begin
-  const LastDescription = DescribeService(LastService);
+  const LastDescription = TServiceDescription.Describe(LastService);
   Result := Describe(FirstStep, LastDescription);
 end;
 

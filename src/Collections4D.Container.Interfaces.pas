@@ -11,9 +11,14 @@ type
   TLifetime = (Transient, Singleton, Scoped);
   {$SCOPEDENUMS OFF}
 
-  // What a factory gets its own dependencies from.
+  // What a factory gets its own dependencies from. A service is identified by the GUID of the
+  // interface together with the case-sensitive name; the result is a reference of that interface.
   IResolver = interface
     ['{3D8A6C14-9F27-4B5E-8C02-E1A7B4936D5F}']
+    // Raises EResolve when the service cannot be delivered.
+    function Resolve(const InterfaceType: PTypeInfo; const Name: string): IInterface;
+    // False only when the requested service is not registered; every other problem raises.
+    function TryResolve(const InterfaceType: PTypeInfo; const Name: string; out Instance: IInterface): Boolean;
   end;
 
   // A factory without the type of its service; the result refers to an object that supports the registered interface.
@@ -69,6 +74,24 @@ type
     function GetRegistrations: TArray<IRegistration>;
     // False for a factory registration, which has no plan.
     function TryGetPlan(const Registration: IRegistration; out Plan: IConstructionPlan): Boolean;
+  end;
+
+  // The lifetime of the scoped services; it keeps its container alive. Safe to share between threads.
+  IContainerScope = interface
+    ['{9A57C2E8-4B13-4D6F-A0C9-72E5D13B8F46}']
+    function Resolve(const InterfaceType: PTypeInfo; const Name: string): IInterface;
+    function TryResolve(const InterfaceType: PTypeInfo; const Name: string; out Instance: IInterface): Boolean;
+  end;
+
+  // The services of one container. Safe to share between threads.
+  IContainer = interface
+    ['{F1B46D09-8E2A-4C75-93D8-0A6C5E7F21B4}']
+    function Resolve(const InterfaceType: PTypeInfo; const Name: string): IInterface;
+    function TryResolve(const InterfaceType: PTypeInfo; const Name: string; out Instance: IInterface): Boolean;
+    function CreateScope: IContainerScope;
+    function GetModel: IContainerModel;
+
+    property Model: IContainerModel read GetModel;
   end;
 
 implementation
