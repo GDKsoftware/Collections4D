@@ -35,7 +35,7 @@ type
     constructor Create;
     destructor Destroy; override;
 
-    function Contains(const Value: T): Boolean;
+    function Contains(const Value: T): Boolean; virtual;
     function ToArray: TArray<T>;
     function Query: TQuery<T>;
     function GetEnumerator: TSnapshotEnumerator<T>;

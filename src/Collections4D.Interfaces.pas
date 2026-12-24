@@ -112,6 +112,39 @@ type
     property IsEmpty: Boolean read GetIsEmpty;
   end;
 
+  // Reading a collection with positions, starting at 0.
+  IReadOnlyList<T> = interface(IReadOnlyCollection<T>)
+    function GetItem(const Index: Integer): T;
+
+    // -1 when the value is absent.
+    function IndexOf(const Value: T): Integer;
+
+    property Items[const Index: Integer]: T read GetItem; default;
+  end;
+
+  IList<T> = interface(IReadOnlyList<T>)
+    procedure SetItem(const Index: Integer; const Value: T);
+
+    // Returns the position of the added item.
+    function Add(const Value: T): Integer;
+    procedure AddRange(const Values: TArray<T>);
+    procedure Insert(const Index: Integer; const Value: T);
+
+    function Remove(const Value: T): Boolean;
+    procedure Delete(const Index: Integer);
+    // Removes the item and hands it to the caller without freeing it.
+    function Extract(const Value: T): T;
+    procedure Clear;
+
+    procedure Sort; overload;
+    procedure Sort(const Comparer: IComparer<T>); overload;
+
+    // A view that follows the list and cannot change it.
+    function AsReadOnly: IReadOnlyList<T>;
+
+    property Items[const Index: Integer]: T read GetItem write SetItem; default;
+  end;
+
   // First in, first out. Reading starts at the item that leaves first.
   IQueue<T> = interface(IReadOnlyCollection<T>)
     procedure Enqueue(const Value: T);
