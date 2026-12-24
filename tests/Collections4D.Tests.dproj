@@ -89,6 +89,8 @@
         <DCCReference Include="..\src\Collections4D.ReadOnly.pas"/>
         <DCCReference Include="Collections4D.TestObjects.pas"/>
         <DCCReference Include="Collections4D.List.Tests.pas"/>
+        <DCCReference Include="..\src\Collections4D.SortedList.pas"/>
+        <DCCReference Include="Collections4D.SortedList.Tests.pas"/>
         <BuildConfiguration Include="Base">
             <Key>Base</Key>
         </BuildConfiguration>

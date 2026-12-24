@@ -22,7 +22,9 @@ uses
   Collections4D.Stack.Tests in 'Collections4D.Stack.Tests.pas',
   Collections4D.Query.Tests in 'Collections4D.Query.Tests.pas',
   Collections4D.TestObjects in 'Collections4D.TestObjects.pas',
-  Collections4D.List.Tests in 'Collections4D.List.Tests.pas';
+  Collections4D.List.Tests in 'Collections4D.List.Tests.pas',
+  Collections4D.SortedList in '..\src\Collections4D.SortedList.pas',
+  Collections4D.SortedList.Tests in 'Collections4D.SortedList.Tests.pas';
 
 begin
   TMemoryCheck.Install;

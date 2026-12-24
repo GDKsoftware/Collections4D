@@ -6,6 +6,7 @@ uses
   System.Generics.Defaults,
   Collections4D.Interfaces,
   Collections4D.List,
+  Collections4D.SortedList,
   Collections4D.Queue,
   Collections4D.Stack;
 
@@ -16,6 +17,10 @@ type
     // A nil comparer means TEqualityComparer<T>.Default.
     class function NewList<T>(const Comparer: IEqualityComparer<T> = nil): IList<T>; static;
     class function NewObjectList<T: class>(const OwnsObjects: Boolean = True): IList<T>; static;
+
+    // A nil comparer means TComparer<T>.Default.
+    class function NewSortedList<T>(const Comparer: IComparer<T> = nil): ISortedList<T>; static;
+    class function NewSortedObjectList<T: class>(const Comparer: IComparer<T>; const OwnsObjects: Boolean = True): ISortedList<T>; static;
 
     class function NewQueue<T>: IQueue<T>; static;
     class function NewStack<T>: IStack<T>; static;
@@ -33,6 +38,16 @@ end;
 class function TCollections.NewObjectList<T>(const OwnsObjects: Boolean): IList<T>;
 begin
   Result := TGuardedList<T>.Create(OwnsObjects, nil);
+end;
+
+class function TCollections.NewSortedList<T>(const Comparer: IComparer<T>): ISortedList<T>;
+begin
+  Result := TGuardedSortedList<T>.Create(False, Comparer);
+end;
+
+class function TCollections.NewSortedObjectList<T>(const Comparer: IComparer<T>; const OwnsObjects: Boolean): ISortedList<T>;
+begin
+  Result := TGuardedSortedList<T>.Create(OwnsObjects, Comparer);
 end;
 
 class function TCollections.NewQueue<T>: IQueue<T>;

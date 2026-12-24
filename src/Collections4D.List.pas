@@ -12,25 +12,29 @@ uses
   Collections4D.ReadOnly;
 
 type
+  // Shared by the lists with positions; the descendant decides where a new item goes.
   // An owning list frees an object when it leaves the list, except through Extract.
   // Items are released outside the lock: freeing them can run code of the caller.
-  TGuardedList<T> = class(TGuardedCollection<T>, IReadOnlyCollection<T>, IReadOnlyList<T>, IList<T>)
+  TGuardedIndexedList<T> = class abstract(TGuardedCollection<T>, IReadOnlyCollection<T>, IReadOnlyList<T>)
   private
     FItems: TList<T>;
     FComparer: IEqualityComparer<T>;
     FOwnsObjects: Boolean;
 
     function GetItem(const Index: Integer): T;
-    procedure SetItem(const Index: Integer; const Value: T);
 
-    // Both are called inside the lock.
+    // Called inside the lock.
     procedure GuardIndex(const Index: Integer);
-    function TryFindIndex(const Value: T; out Index: Integer): Boolean;
-
-    procedure ReleaseOwned(const Items: TArray<T>);
-    class function IsSameInstance(const Left: T; const Right: T): Boolean; static;
 
   protected
+    // All three are called inside the lock.
+    function TryFindIndex(const Value: T; out Index: Integer): Boolean; virtual;
+    function ItemAt(const Index: Integer): T;
+    procedure InsertAt(const Index: Integer; const Value: T);
+
+    function IsEqual(const Left: T; const Right: T): Boolean;
+    procedure ReleaseOwned(const Items: TArray<T>);
+
     function Snapshot: TArray<T>; override;
     function ItemCount: Integer; override;
     function EqualityComparer: IEqualityComparer<T>; override;
@@ -43,33 +47,34 @@ type
     function Contains(const Value: T): Boolean; override;
     function IndexOf(const Value: T): Integer;
 
-    function Add(const Value: T): Integer;
-    procedure AddRange(const Values: TArray<T>);
-    procedure Insert(const Index: Integer; const Value: T);
-
     function Remove(const Value: T): Boolean;
     procedure Delete(const Index: Integer);
     function Extract(const Value: T): T;
     procedure Clear;
 
+    function AsReadOnly: IReadOnlyList<T>;
+  end;
+
+  TGuardedList<T> = class(TGuardedIndexedList<T>, IReadOnlyCollection<T>, IReadOnlyList<T>, IList<T>)
+  private
+    procedure SetItem(const Index: Integer; const Value: T);
+
+    class function IsSameInstance(const Left: T; const Right: T): Boolean; static;
+
+  public
+    function Add(const Value: T): Integer;
+    procedure AddRange(const Values: TArray<T>);
+    procedure Insert(const Index: Integer; const Value: T);
+
     procedure Sort; overload;
     procedure Sort(const Comparer: IComparer<T>); overload;
-
-    function AsReadOnly: IReadOnlyList<T>;
   end;
 
 implementation
 
-{ TGuardedList<T> }
+{ TGuardedIndexedList<T> }
 
-class function TGuardedList<T>.IsSameInstance(const Left: T; const Right: T): Boolean;
-begin
-  const LeftValue = TValue.From<T>(Left);
-  const RightValue = TValue.From<T>(Right);
-  Result := (LeftValue.AsObject = RightValue.AsObject);
-end;
-
-constructor TGuardedList<T>.Create(const OwnsObjects: Boolean; const Comparer: IEqualityComparer<T>);
+constructor TGuardedIndexedList<T>.Create(const OwnsObjects: Boolean; const Comparer: IEqualityComparer<T>);
 begin
   inherited Create;
   FItems       := TList<T>.Create;
@@ -81,14 +86,14 @@ begin
   end;
 end;
 
-destructor TGuardedList<T>.Destroy;
+destructor TGuardedIndexedList<T>.Destroy;
 begin
   ReleaseOwned(FItems.ToArray);
   FItems.Free;
   inherited Destroy;
 end;
 
-function TGuardedList<T>.Contains(const Value: T): Boolean;
+function TGuardedIndexedList<T>.Contains(const Value: T): Boolean;
 begin
   Lock;
   try
@@ -100,7 +105,7 @@ begin
 end;
 
 // -1 for an absent item is the Delphi convention for lists.
-function TGuardedList<T>.IndexOf(const Value: T): Integer;
+function TGuardedIndexedList<T>.IndexOf(const Value: T): Integer;
 begin
   Lock;
   try
@@ -111,6 +116,173 @@ begin
   finally
     Unlock;
   end;
+end;
+
+function TGuardedIndexedList<T>.Remove(const Value: T): Boolean;
+begin
+  // Declared outside the lock, so the item is not released before the lock is left.
+  var Removed: T;
+  Lock;
+  try
+    var Index: Integer;
+    Result := TryFindIndex(Value, Index);
+    if Result then
+    begin
+      Removed := FItems[Index];
+      FItems.Delete(Index);
+    end;
+  finally
+    Unlock;
+  end;
+
+  if Result then
+  begin
+    ReleaseOwned([Removed]);
+  end;
+end;
+
+procedure TGuardedIndexedList<T>.Delete(const Index: Integer);
+begin
+  var Removed: T;
+  Lock;
+  try
+    GuardIndex(Index);
+    Removed := FItems[Index];
+    FItems.Delete(Index);
+  finally
+    Unlock;
+  end;
+
+  ReleaseOwned([Removed]);
+end;
+
+function TGuardedIndexedList<T>.Extract(const Value: T): T;
+begin
+  // Assigning Result releases what the variable of the caller held, so that happens outside the lock.
+  var Extracted: T;
+  var Found: Boolean;
+  Lock;
+  try
+    var Index: Integer;
+    Found := TryFindIndex(Value, Index);
+    if Found then
+    begin
+      Extracted := FItems[Index];
+      FItems.Delete(Index);
+    end;
+  finally
+    Unlock;
+  end;
+
+  if not Found then
+    raise EKeyNotFound.Create(ItemNotFoundMessage);
+
+  Result := Extracted;
+end;
+
+procedure TGuardedIndexedList<T>.Clear;
+begin
+  const Replacement = TList<T>.Create;
+
+  var Discarded: TList<T>;
+  Lock;
+  try
+    Discarded := FItems;
+    FItems    := Replacement;
+  finally
+    Unlock;
+  end;
+
+  ReleaseOwned(Discarded.ToArray);
+  Discarded.Free;
+end;
+
+function TGuardedIndexedList<T>.AsReadOnly: IReadOnlyList<T>;
+begin
+  Result := TReadOnlyList<T>.Create(Self);
+end;
+
+function TGuardedIndexedList<T>.Snapshot: TArray<T>;
+begin
+  Result := FItems.ToArray;
+end;
+
+function TGuardedIndexedList<T>.ItemCount: Integer;
+begin
+  Result := Integer(FItems.Count);
+end;
+
+function TGuardedIndexedList<T>.EqualityComparer: IEqualityComparer<T>;
+begin
+  Result := FComparer;
+end;
+
+function TGuardedIndexedList<T>.GetItem(const Index: Integer): T;
+begin
+  var Item: T;
+  Lock;
+  try
+    GuardIndex(Index);
+    Item := FItems[Index];
+  finally
+    Unlock;
+  end;
+
+  Result := Item;
+end;
+
+procedure TGuardedIndexedList<T>.GuardIndex(const Index: Integer);
+begin
+  const IsOutOfRange = (Index < 0) or (Index >= FItems.Count);
+  if IsOutOfRange then
+    raise EIndexOutOfRange.CreateFmt(IndexOutOfRangeMessage, [Index, FItems.Count]);
+end;
+
+function TGuardedIndexedList<T>.TryFindIndex(const Value: T; out Index: Integer): Boolean;
+begin
+  for var Position := 0 to Integer(FItems.Count) - 1 do
+  begin
+    if FComparer.Equals(FItems[Position], Value) then
+    begin
+      Index := Position;
+      Exit(True);
+    end;
+  end;
+
+  Index  := 0;
+  Result := False;
+end;
+
+procedure TGuardedIndexedList<T>.ReleaseOwned(const Items: TArray<T>);
+begin
+  if FOwnsObjects then
+  begin
+    ReleaseItems(Items);
+  end;
+end;
+
+function TGuardedIndexedList<T>.ItemAt(const Index: Integer): T;
+begin
+  Result := FItems[Index];
+end;
+
+procedure TGuardedIndexedList<T>.InsertAt(const Index: Integer; const Value: T);
+begin
+  FItems.Insert(Index, Value);
+end;
+
+function TGuardedIndexedList<T>.IsEqual(const Left: T; const Right: T): Boolean;
+begin
+  Result := FComparer.Equals(Left, Right);
+end;
+
+{ TGuardedList<T> }
+
+class function TGuardedList<T>.IsSameInstance(const Left: T; const Right: T): Boolean;
+begin
+  const LeftValue = TValue.From<T>(Left);
+  const RightValue = TValue.From<T>(Right);
+  Result := (LeftValue.AsObject = RightValue.AsObject);
 end;
 
 function TGuardedList<T>.Add(const Value: T): Integer;
@@ -148,85 +320,6 @@ begin
   end;
 end;
 
-function TGuardedList<T>.Remove(const Value: T): Boolean;
-begin
-  // Declared outside the lock, so the item is not released before the lock is left.
-  var Removed: T;
-  Lock;
-  try
-    var Index: Integer;
-    Result := TryFindIndex(Value, Index);
-    if Result then
-    begin
-      Removed := FItems[Index];
-      FItems.Delete(Index);
-    end;
-  finally
-    Unlock;
-  end;
-
-  if Result then
-  begin
-    ReleaseOwned([Removed]);
-  end;
-end;
-
-procedure TGuardedList<T>.Delete(const Index: Integer);
-begin
-  var Removed: T;
-  Lock;
-  try
-    GuardIndex(Index);
-    Removed := FItems[Index];
-    FItems.Delete(Index);
-  finally
-    Unlock;
-  end;
-
-  ReleaseOwned([Removed]);
-end;
-
-function TGuardedList<T>.Extract(const Value: T): T;
-begin
-  // Assigning Result releases what the variable of the caller held, so that happens outside the lock.
-  var Extracted: T;
-  var Found: Boolean;
-  Lock;
-  try
-    var Index: Integer;
-    Found := TryFindIndex(Value, Index);
-    if Found then
-    begin
-      Extracted := FItems[Index];
-      FItems.Delete(Index);
-    end;
-  finally
-    Unlock;
-  end;
-
-  if not Found then
-    raise EKeyNotFound.Create(ItemNotFoundMessage);
-
-  Result := Extracted;
-end;
-
-procedure TGuardedList<T>.Clear;
-begin
-  const Replacement = TList<T>.Create;
-
-  var Discarded: TList<T>;
-  Lock;
-  try
-    Discarded := FItems;
-    FItems    := Replacement;
-  finally
-    Unlock;
-  end;
-
-  ReleaseOwned(Discarded.ToArray);
-  Discarded.Free;
-end;
-
 procedure TGuardedList<T>.Sort;
 begin
   Sort(TComparer<T>.Default);
@@ -240,40 +333,6 @@ begin
   finally
     Unlock;
   end;
-end;
-
-function TGuardedList<T>.AsReadOnly: IReadOnlyList<T>;
-begin
-  Result := TReadOnlyList<T>.Create(Self);
-end;
-
-function TGuardedList<T>.Snapshot: TArray<T>;
-begin
-  Result := FItems.ToArray;
-end;
-
-function TGuardedList<T>.ItemCount: Integer;
-begin
-  Result := Integer(FItems.Count);
-end;
-
-function TGuardedList<T>.EqualityComparer: IEqualityComparer<T>;
-begin
-  Result := FComparer;
-end;
-
-function TGuardedList<T>.GetItem(const Index: Integer): T;
-begin
-  var Item: T;
-  Lock;
-  try
-    GuardIndex(Index);
-    Item := FItems[Index];
-  finally
-    Unlock;
-  end;
-
-  Result := Item;
 end;
 
 procedure TGuardedList<T>.SetItem(const Index: Integer; const Value: T);
@@ -292,36 +351,6 @@ begin
   if LeavesList then
   begin
     ReleaseOwned([Replaced]);
-  end;
-end;
-
-procedure TGuardedList<T>.GuardIndex(const Index: Integer);
-begin
-  const IsOutOfRange = (Index < 0) or (Index >= FItems.Count);
-  if IsOutOfRange then
-    raise EIndexOutOfRange.CreateFmt(IndexOutOfRangeMessage, [Index, FItems.Count]);
-end;
-
-function TGuardedList<T>.TryFindIndex(const Value: T; out Index: Integer): Boolean;
-begin
-  for var Position := 0 to Integer(FItems.Count) - 1 do
-  begin
-    if FComparer.Equals(FItems[Position], Value) then
-    begin
-      Index := Position;
-      Exit(True);
-    end;
-  end;
-
-  Index  := 0;
-  Result := False;
-end;
-
-procedure TGuardedList<T>.ReleaseOwned(const Items: TArray<T>);
-begin
-  if FOwnsObjects then
-  begin
-    ReleaseItems(Items);
   end;
 end;
 

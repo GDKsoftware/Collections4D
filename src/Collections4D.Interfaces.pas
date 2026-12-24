@@ -145,6 +145,23 @@ type
     property Items[const Index: Integer]: T read GetItem write SetItem; default;
   end;
 
+  // Keeps its items in sort order; items with the same sort order keep the order in which they were added.
+  // Do not change the sort order of an item while it is in the list: searching relies on it.
+  ISortedList<T> = interface(IReadOnlyList<T>)
+    // Returns the position of the added item.
+    function Add(const Value: T): Integer;
+    procedure AddRange(const Values: TArray<T>);
+
+    function Remove(const Value: T): Boolean;
+    procedure Delete(const Index: Integer);
+    // Removes the item and hands it to the caller without freeing it.
+    function Extract(const Value: T): T;
+    procedure Clear;
+
+    // A view that follows the list and cannot change it.
+    function AsReadOnly: IReadOnlyList<T>;
+  end;
+
   // First in, first out. Reading starts at the item that leaves first.
   IQueue<T> = interface(IReadOnlyCollection<T>)
     procedure Enqueue(const Value: T);
