@@ -4,14 +4,10 @@ interface
 
 uses
   System.SysUtils,
-  System.Math,
   System.Generics.Defaults,
   System.Generics.Collections,
-  Collections4D.Exceptions,
   Collections4D.Interfaces,
-  Collections4D.Query,
-  Collections4D.Dictionary,
-  Collections4D.PairComparer;
+  Collections4D.Query;
 
 type
   // Creates queries over arrays and generated values, and dictionaries from queries.
@@ -33,6 +29,12 @@ type
   end;
 
 implementation
+
+uses
+  System.Math,
+  Collections4D.Exceptions,
+  Collections4D.Dictionary,
+  Collections4D.PairComparer;
 
 { TQuery }
 

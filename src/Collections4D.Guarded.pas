@@ -3,12 +3,8 @@ unit Collections4D.Guarded;
 interface
 
 uses
-  System.SysUtils,
   System.SyncObjs,
-  System.TypInfo,
-  System.Rtti,
   System.Generics.Defaults,
-  Collections4D.Interfaces,
   Collections4D.Query,
   Collections4D.Enumerator;
 
@@ -52,6 +48,9 @@ type
   end;
 
 implementation
+
+uses
+  System.Rtti;
 
 { TGuardedCollection<T> }
 

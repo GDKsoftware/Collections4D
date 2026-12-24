@@ -3,8 +3,7 @@ unit Collections4D.Guarded.Tests;
 interface
 
 uses
-  DUnitX.TestFramework,
-  Collections4D.Guarded;
+  DUnitX.TestFramework;
 
 type
   [TestFixture]
@@ -19,6 +18,9 @@ type
   end;
 
 implementation
+
+uses
+  Collections4D.Guarded;
 
 type
   TTrackedObject = class

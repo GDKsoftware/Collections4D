@@ -5,7 +5,6 @@ interface
 uses
   System.Generics.Defaults,
   System.Generics.Collections,
-  Collections4D.PairComparer,
   Collections4D.Dictionary;
 
 type
@@ -36,6 +35,9 @@ type
   end;
 
 implementation
+
+uses
+  Collections4D.PairComparer;
 
 { TGuardedSortedDictionary<K, V> }
 

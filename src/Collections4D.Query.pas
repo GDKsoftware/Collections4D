@@ -4,10 +4,7 @@ interface
 
 uses
   System.SysUtils,
-  System.Math,
   System.Generics.Defaults,
-  System.Generics.Collections,
-  Collections4D.Exceptions,
   Collections4D.Enumerator;
 
 type
@@ -84,6 +81,11 @@ type
   end;
 
 implementation
+
+uses
+  System.Math,
+  System.Generics.Collections,
+  Collections4D.Exceptions;
 
 { TQuery<T> }
 

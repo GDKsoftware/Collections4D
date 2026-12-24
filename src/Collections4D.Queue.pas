@@ -4,7 +4,6 @@ interface
 
 uses
   System.Generics.Collections,
-  Collections4D.Exceptions,
   Collections4D.Interfaces,
   Collections4D.Guarded;
 
@@ -33,6 +32,9 @@ type
   end;
 
 implementation
+
+uses
+  Collections4D.Exceptions;
 
 { TGuardedQueue<T> }
 

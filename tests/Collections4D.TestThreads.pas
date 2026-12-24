@@ -3,9 +3,7 @@ unit Collections4D.TestThreads;
 interface
 
 uses
-  System.SysUtils,
-  System.Classes,
-  System.SyncObjs;
+  System.SysUtils;
 
 type
   ETestThreadTimeout = class(Exception);
@@ -18,6 +16,10 @@ type
   end;
 
 implementation
+
+uses
+  System.Classes,
+  System.SyncObjs;
 
 const
   TimeoutMilliseconds = 30000;

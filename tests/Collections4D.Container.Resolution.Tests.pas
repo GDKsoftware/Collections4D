@@ -6,9 +6,7 @@ uses
   System.SysUtils,
   DUnitX.TestFramework,
   Collections4D.Container,
-  Collections4D.Container.Exceptions,
-  Collections4D.Container.TestTypes,
-  Collections4D.TestThreads;
+  Collections4D.Container.TestTypes;
 
 type
   [TestFixture]
@@ -109,6 +107,10 @@ type
   end;
 
 implementation
+
+uses
+  Collections4D.Container.Exceptions,
+  Collections4D.TestThreads;
 
 const
   OakName              = 'oak';

@@ -3,12 +3,9 @@ unit Collections4D.Container.Registration;
 interface
 
 uses
-  System.SysUtils,
   System.TypInfo,
   System.SyncObjs,
   System.Generics.Collections,
-  Collections4D.Container.Exceptions,
-  Collections4D.Container.Identity,
   Collections4D.Container.Interfaces;
 
 type
@@ -58,6 +55,10 @@ type
   end;
 
 implementation
+
+uses
+  Collections4D.Container.Exceptions,
+  Collections4D.Container.Identity;
 
 { TRegistration }
 

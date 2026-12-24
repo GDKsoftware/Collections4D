@@ -3,11 +3,8 @@ unit Collections4D.Container.Validation.Tests;
 interface
 
 uses
-  System.SysUtils,
-  System.Rtti,
   DUnitX.TestFramework,
   Collections4D.Container,
-  Collections4D.Container.Exceptions,
   Collections4D.Container.Interfaces,
   Collections4D.Container.TestTypes;
 
@@ -125,6 +122,10 @@ type
   end;
 
 implementation
+
+uses
+  System.SysUtils,
+  Collections4D.Container.Exceptions;
 
 { TContainerValidationTests }
 

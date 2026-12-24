@@ -6,8 +6,7 @@ uses
   System.Generics.Defaults,
   System.Generics.Collections,
   Collections4D.Interfaces,
-  Collections4D.Guarded,
-  Collections4D.ReadOnly;
+  Collections4D.Guarded;
 
 type
   // Hashed by the comparer; a value that is already present keeps the stored instance.
@@ -50,6 +49,9 @@ type
   end;
 
 implementation
+
+uses
+  Collections4D.ReadOnly;
 
 { TGuardedSet<T> }
 

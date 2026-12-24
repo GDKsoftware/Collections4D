@@ -4,15 +4,7 @@ interface
 
 uses
   System.Generics.Defaults,
-  Collections4D.Interfaces,
-  Collections4D.List,
-  Collections4D.SortedList,
-  Collections4D.Dictionary,
-  Collections4D.SortedDictionary,
-  Collections4D.Queue,
-  Collections4D.Stack,
-  Collections4D.UniqueSet,
-  Collections4D.MultiMap;
+  Collections4D.Interfaces;
 
 type
   // Creates the collections; every collection is safe to share between threads.
@@ -46,6 +38,16 @@ type
   end;
 
 implementation
+
+uses
+  Collections4D.List,
+  Collections4D.SortedList,
+  Collections4D.Dictionary,
+  Collections4D.SortedDictionary,
+  Collections4D.Queue,
+  Collections4D.Stack,
+  Collections4D.UniqueSet,
+  Collections4D.MultiMap;
 
 { TCollections }
 

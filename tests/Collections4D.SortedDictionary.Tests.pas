@@ -3,12 +3,8 @@ unit Collections4D.SortedDictionary.Tests;
 interface
 
 uses
-  System.SysUtils,
-  System.Generics.Defaults,
-  System.Generics.Collections,
   DUnitX.TestFramework,
   Collections4D.Interfaces,
-  Collections4D.Factory,
   Collections4D.TestObjects,
   Collections4D.Dictionary.Tests;
 
@@ -34,6 +30,12 @@ type
   end;
 
 implementation
+
+uses
+  System.SysUtils,
+  System.Generics.Defaults,
+  System.Generics.Collections,
+  Collections4D.Factory;
 
 { TSortedDictionaryTests }
 

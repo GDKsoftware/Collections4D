@@ -5,14 +5,8 @@ interface
 uses
   System.SysUtils,
   System.Generics.Defaults,
-  System.Generics.Collections,
   DUnitX.TestFramework,
-  Collections4D.Exceptions,
   Collections4D.Interfaces,
-  Collections4D.Query,
-  Collections4D.Query.Factory,
-  Collections4D.Factory,
-  Collections4D.TestThreads,
   Collections4D.TestObjects;
 
 type
@@ -131,6 +125,13 @@ type
   end;
 
 implementation
+
+uses
+  System.Generics.Collections,
+  Collections4D.Exceptions,
+  Collections4D.Query.Factory,
+  Collections4D.Factory,
+  Collections4D.TestThreads;
 
 { TDictionaryContractTests }
 

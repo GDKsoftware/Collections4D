@@ -3,15 +3,8 @@ unit Collections4D.Query.Tests;
 interface
 
 uses
-  System.SysUtils,
-  System.StrUtils,
-  System.Generics.Defaults,
-  System.Generics.Collections,
   DUnitX.TestFramework,
-  Collections4D.Exceptions,
-  Collections4D.Interfaces,
-  Collections4D.Query,
-  Collections4D.Query.Factory;
+  Collections4D.Query;
 
 type
   [TestFixture]
@@ -136,6 +129,13 @@ type
   end;
 
 implementation
+
+uses
+  System.SysUtils,
+  System.StrUtils,
+  System.Generics.Defaults,
+  Collections4D.Exceptions,
+  Collections4D.Query.Factory;
 
 { TQueryTests }
 

@@ -5,11 +5,7 @@ interface
 uses
   System.SysUtils,
   System.TypInfo,
-  Collections4D.Container.Exceptions,
-  Collections4D.Container.Interfaces,
-  Collections4D.Container.Registration,
-  Collections4D.Container.Validation,
-  Collections4D.Container.Resolution;
+  Collections4D.Container.Interfaces;
 
 type
   // Turns what the interfaces deliver into the requested interface type.
@@ -100,6 +96,12 @@ type
   end;
 
 implementation
+
+uses
+  Collections4D.Container.Exceptions,
+  Collections4D.Container.Registration,
+  Collections4D.Container.Validation,
+  Collections4D.Container.Resolution;
 
 { TServiceReference }
 

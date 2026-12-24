@@ -3,7 +3,6 @@ unit Collections4D.ReadOnly;
 interface
 
 uses
-  System.Generics.Defaults,
   System.Generics.Collections,
   Collections4D.Interfaces,
   Collections4D.Query,

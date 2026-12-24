@@ -3,13 +3,8 @@ unit Collections4D.Stack.Tests;
 interface
 
 uses
-  System.SysUtils,
-  System.Classes,
   DUnitX.TestFramework,
-  Collections4D.Exceptions,
-  Collections4D.Interfaces,
-  Collections4D.Factory,
-  Collections4D.TestThreads;
+  Collections4D.Interfaces;
 
 type
   [TestFixture]
@@ -50,6 +45,13 @@ type
   end;
 
 implementation
+
+uses
+  System.SysUtils,
+  System.Classes,
+  Collections4D.Exceptions,
+  Collections4D.Factory,
+  Collections4D.TestThreads;
 
 { TStackTests }
 

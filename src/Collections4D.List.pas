@@ -5,10 +5,8 @@ interface
 uses
   System.Generics.Defaults,
   System.Generics.Collections,
-  Collections4D.Exceptions,
   Collections4D.Interfaces,
-  Collections4D.Guarded,
-  Collections4D.ReadOnly;
+  Collections4D.Guarded;
 
 type
   // Shared by the lists with positions; the descendant decides where a new item goes.
@@ -68,6 +66,10 @@ type
   end;
 
 implementation
+
+uses
+  Collections4D.Exceptions,
+  Collections4D.ReadOnly;
 
 { TGuardedIndexedList<T> }
 

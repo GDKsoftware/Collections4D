@@ -6,11 +6,8 @@ uses
   System.SysUtils,
   System.Generics.Defaults,
   System.Generics.Collections,
-  Collections4D.Exceptions,
   Collections4D.Interfaces,
-  Collections4D.Guarded,
-  Collections4D.PairComparer,
-  Collections4D.ReadOnly;
+  Collections4D.Guarded;
 
 type
   // Shared by the dictionaries; the descendant decides how the pairs are stored.
@@ -86,6 +83,11 @@ type
   end;
 
 implementation
+
+uses
+  Collections4D.Exceptions,
+  Collections4D.PairComparer,
+  Collections4D.ReadOnly;
 
 { TGuardedKeyedCollection<K, V> }
 

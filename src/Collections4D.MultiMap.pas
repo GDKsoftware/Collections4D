@@ -6,8 +6,7 @@ uses
   System.Generics.Defaults,
   System.Generics.Collections,
   Collections4D.Interfaces,
-  Collections4D.Guarded,
-  Collections4D.PairComparer;
+  Collections4D.Guarded;
 
 type
   // Hashed by key; every key holds its values in the order in which they were added.
@@ -68,6 +67,9 @@ type
   end;
 
 implementation
+
+uses
+  Collections4D.PairComparer;
 
 { TGuardedMultiMap<K, V>.TBucket }
 

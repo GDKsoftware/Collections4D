@@ -3,10 +3,7 @@ unit Collections4D.PairComparer.Tests;
 interface
 
 uses
-  System.Generics.Collections,
-  DUnitX.TestFramework,
-  Collections4D.Interfaces,
-  Collections4D.Query.Factory;
+  DUnitX.TestFramework;
 
 type
   [TestFixture]
@@ -17,6 +14,10 @@ type
   end;
 
 implementation
+
+uses
+  System.Generics.Collections,
+  Collections4D.Query.Factory;
 
 { TZipPairTests }
 

@@ -4,12 +4,8 @@ interface
 
 uses
   System.SysUtils,
-  System.Generics.Defaults,
   DUnitX.TestFramework,
-  Collections4D.Interfaces,
-  Collections4D.Factory,
-  Collections4D.TestThreads,
-  Collections4D.TestObjects;
+  Collections4D.Interfaces;
 
 type
   [TestFixture]
@@ -76,6 +72,12 @@ type
   end;
 
 implementation
+
+uses
+  System.Generics.Defaults,
+  Collections4D.Factory,
+  Collections4D.TestThreads,
+  Collections4D.TestObjects;
 
 { TUniqueSetTests }
 
