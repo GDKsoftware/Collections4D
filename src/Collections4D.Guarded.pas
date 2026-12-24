@@ -8,7 +8,8 @@ uses
   System.TypInfo,
   System.Rtti,
   System.Generics.Defaults,
-  Collections4D.Interfaces;
+  Collections4D.Interfaces,
+  Collections4D.Enumerator;
 
 type
   // Base of the thread-safe collections: owns the lock and implements all reading on top of a snapshot.

@@ -74,6 +74,7 @@
         <DCCReference Include="Collections4D.Tests.MemoryCheck.pas"/>
         <DCCReference Include="Collections4D.Tests.Runner.pas"/>
         <DCCReference Include="..\src\Collections4D.Exceptions.pas"/>
+        <DCCReference Include="..\src\Collections4D.Enumerator.pas"/>
         <DCCReference Include="..\src\Collections4D.Interfaces.pas"/>
         <DCCReference Include="..\src\Collections4D.Query.pas"/>
         <DCCReference Include="Collections4D.Query.Tests.pas"/>

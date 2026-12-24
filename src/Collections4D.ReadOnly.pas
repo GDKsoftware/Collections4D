@@ -5,7 +5,8 @@ interface
 uses
   System.Generics.Defaults,
   System.Generics.Collections,
-  Collections4D.Interfaces;
+  Collections4D.Interfaces,
+  Collections4D.Enumerator;
 
 type
   // A live view: every call goes to the collection, which stays alive as long as the view.

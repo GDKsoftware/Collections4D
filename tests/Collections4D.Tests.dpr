@@ -8,6 +8,7 @@ uses
   Collections4D.Tests.MemoryCheck in 'Collections4D.Tests.MemoryCheck.pas',
   Collections4D.Tests.Runner in 'Collections4D.Tests.Runner.pas',
   Collections4D.Exceptions in '..\src\Collections4D.Exceptions.pas',
+  Collections4D.Enumerator in '..\src\Collections4D.Enumerator.pas',
   Collections4D.Interfaces in '..\src\Collections4D.Interfaces.pas',
   Collections4D.Query in '..\src\Collections4D.Query.pas',
   Collections4D.Guarded in '..\src\Collections4D.Guarded.pas',

@@ -7,26 +7,20 @@ uses
   System.Math,
   System.Generics.Defaults,
   System.Generics.Collections,
-  Collections4D.Exceptions;
+  Collections4D.Exceptions,
+  Collections4D.Enumerator;
 
 type
-  TSnapshotEnumerator<T> = record
-  private
-    FItems: TArray<T>;
-    FIndex: Integer;
-
-    function GetCurrent: T;
-
-  public
-    constructor Create(const Items: TArray<T>);
-
-    function MoveNext: Boolean;
-
-    property Current: T read GetCurrent;
-  end;
-
-  // Declared ahead, because TQuery<T> creates dictionaries and dictionaries answer queries.
+  IReadOnlyCollection<T> = interface;
+  IReadOnlyList<T> = interface;
+  IList<T> = interface;
+  ISortedList<T> = interface;
+  IReadOnlyDictionary<K, V> = interface;
   IDictionary<K, V> = interface;
+  IQueue<T> = interface;
+  IStack<T> = interface;
+  ISet<T> = interface;
+  IMultiMap<K, V> = interface;
 
   // A sequence of values. Every step runs immediately and returns a new query; the source array is never changed.
   TQuery<T> = record
@@ -272,25 +266,6 @@ implementation
 
 uses
   Collections4D.Dictionary;
-
-{ TSnapshotEnumerator<T> }
-
-constructor TSnapshotEnumerator<T>.Create(const Items: TArray<T>);
-begin
-  FItems := Items;
-  FIndex := -1;
-end;
-
-function TSnapshotEnumerator<T>.GetCurrent: T;
-begin
-  Result := FItems[FIndex];
-end;
-
-function TSnapshotEnumerator<T>.MoveNext: Boolean;
-begin
-  Inc(FIndex);
-  Result := (FIndex < Length(FItems));
-end;
 
 { TQuery<T> }
 
