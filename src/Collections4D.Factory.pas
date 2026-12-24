@@ -10,7 +10,9 @@ uses
   Collections4D.Dictionary,
   Collections4D.SortedDictionary,
   Collections4D.Queue,
-  Collections4D.Stack;
+  Collections4D.Stack,
+  Collections4D.UniqueSet,
+  Collections4D.MultiMap;
 
 type
   // Creates the collections; every collection is safe to share between threads.
@@ -31,6 +33,13 @@ type
     // Ordered by key; a nil comparer means TComparer<K>.Default. The object variant owns the values.
     class function NewSortedDictionary<K, V>(const Comparer: IComparer<K> = nil): IDictionary<K, V>; static;
     class function NewSortedObjectDictionary<K; V: class>(const Comparer: IComparer<K> = nil): IDictionary<K, V>; static;
+
+    // A nil comparer means TEqualityComparer<T>.Default.
+    class function NewSet<T>(const Comparer: IEqualityComparer<T> = nil): ISet<T>; static;
+
+    // A nil comparer means TEqualityComparer<K>.Default. The object variant owns the values.
+    class function NewMultiMap<K, V>(const Comparer: IEqualityComparer<K> = nil): IMultiMap<K, V>; static;
+    class function NewObjectMultiMap<K; V: class>(const Comparer: IEqualityComparer<K> = nil): IMultiMap<K, V>; static;
 
     class function NewQueue<T>: IQueue<T>; static;
     class function NewStack<T>: IStack<T>; static;
@@ -78,6 +87,21 @@ end;
 class function TCollections.NewSortedObjectDictionary<K, V>(const Comparer: IComparer<K>): IDictionary<K, V>;
 begin
   Result := TGuardedSortedDictionary<K, V>.Create(True, Comparer);
+end;
+
+class function TCollections.NewSet<T>(const Comparer: IEqualityComparer<T>): ISet<T>;
+begin
+  Result := TGuardedSet<T>.Create(Comparer);
+end;
+
+class function TCollections.NewMultiMap<K, V>(const Comparer: IEqualityComparer<K>): IMultiMap<K, V>;
+begin
+  Result := TGuardedMultiMap<K, V>.Create(False, Comparer);
+end;
+
+class function TCollections.NewObjectMultiMap<K, V>(const Comparer: IEqualityComparer<K>): IMultiMap<K, V>;
+begin
+  Result := TGuardedMultiMap<K, V>.Create(True, Comparer);
 end;
 
 class function TCollections.NewQueue<T>: IQueue<T>;

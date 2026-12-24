@@ -232,6 +232,42 @@ type
     procedure Clear;
   end;
 
+  // Every value occurs once, as decided by the comparer of the set; the order is not defined.
+  // The set operations compare with that comparer, also when Other has another one.
+  ISet<T> = interface(IReadOnlyCollection<T>)
+    // False when the value was present already; the stored value stays.
+    function Add(const Value: T): Boolean;
+    function Remove(const Value: T): Boolean;
+    procedure Clear;
+
+    procedure UnionWith(const Other: IReadOnlyCollection<T>);
+    procedure IntersectWith(const Other: IReadOnlyCollection<T>);
+    procedure ExceptWith(const Other: IReadOnlyCollection<T>);
+    function IsSubsetOf(const Other: IReadOnlyCollection<T>): Boolean;
+    function SetEquals(const Other: IReadOnlyCollection<T>): Boolean;
+
+    // A view that follows the set and cannot change it.
+    function AsReadOnly: IReadOnlyCollection<T>;
+  end;
+
+  // Several values per key, in the order in which they were added; duplicates are allowed.
+  // Count counts the pairs, and a key without values is gone. The order of the keys is not defined.
+  // A map that owns its values frees one when it leaves.
+  IMultiMap<K, V> = interface(IReadOnlyCollection<TPair<K, V>>)
+    function GetItems(const Key: K): TArray<V>;
+
+    procedure Add(const Key: K; const Value: V);
+    // Removes the first value of the key that equals Value.
+    function Remove(const Key: K; const Value: V): Boolean;
+    function RemoveKey(const Key: K): Boolean;
+    function ContainsKey(const Key: K): Boolean;
+    function Keys: TArray<K>;
+    procedure Clear;
+
+    // A copy of the values of the key; empty for an unknown key.
+    property Items[const Key: K]: TArray<V> read GetItems; default;
+  end;
+
 implementation
 
 uses

@@ -97,6 +97,10 @@
         <DCCReference Include="Collections4D.PairComparer.Tests.pas"/>
         <DCCReference Include="Collections4D.Dictionary.Tests.pas"/>
         <DCCReference Include="Collections4D.SortedDictionary.Tests.pas"/>
+        <DCCReference Include="..\src\Collections4D.UniqueSet.pas"/>
+        <DCCReference Include="..\src\Collections4D.MultiMap.pas"/>
+        <DCCReference Include="Collections4D.UniqueSet.Tests.pas"/>
+        <DCCReference Include="Collections4D.MultiMap.Tests.pas"/>
         <BuildConfiguration Include="Base">
             <Key>Base</Key>
         </BuildConfiguration>

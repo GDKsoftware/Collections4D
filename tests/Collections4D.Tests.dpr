@@ -30,7 +30,11 @@ uses
   Collections4D.SortedList.Tests in 'Collections4D.SortedList.Tests.pas',
   Collections4D.PairComparer.Tests in 'Collections4D.PairComparer.Tests.pas',
   Collections4D.Dictionary.Tests in 'Collections4D.Dictionary.Tests.pas',
-  Collections4D.SortedDictionary.Tests in 'Collections4D.SortedDictionary.Tests.pas';
+  Collections4D.SortedDictionary.Tests in 'Collections4D.SortedDictionary.Tests.pas',
+  Collections4D.UniqueSet in '..\src\Collections4D.UniqueSet.pas',
+  Collections4D.MultiMap in '..\src\Collections4D.MultiMap.pas',
+  Collections4D.UniqueSet.Tests in 'Collections4D.UniqueSet.Tests.pas',
+  Collections4D.MultiMap.Tests in 'Collections4D.MultiMap.Tests.pas';
 
 begin
   TMemoryCheck.Install;

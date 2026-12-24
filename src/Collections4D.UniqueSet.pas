@@ -1,0 +1,261 @@
+unit Collections4D.UniqueSet;
+
+interface
+
+uses
+  System.Generics.Defaults,
+  System.Generics.Collections,
+  Collections4D.Interfaces,
+  Collections4D.Guarded,
+  Collections4D.ReadOnly;
+
+type
+  // Hashed by the comparer; a value that is already present keeps the stored instance.
+  // Elements are released outside the lock: that can run code of the caller.
+  // The other set of an operation is read before the own lock is taken, so two sets are never locked at once.
+  TGuardedSet<T> = class(TGuardedCollection<T>, IReadOnlyCollection<T>, ISet<T>)
+  private
+    // Holds the value as value too, because the RTL dictionary cannot hand out the key it stored.
+    FItems: TDictionary<T, T>;
+    FComparer: IEqualityComparer<T>;
+
+    function CreateLookup(const Values: TArray<T>): TDictionary<T, Boolean>;
+
+    // Called inside the lock.
+    function IsCoveredBy(const Lookup: TDictionary<T, Boolean>): Boolean;
+
+  protected
+    function Snapshot: TArray<T>; override;
+    function ItemCount: Integer; override;
+    function EqualityComparer: IEqualityComparer<T>; override;
+
+  public
+    // A nil comparer means TEqualityComparer<T>.Default.
+    constructor Create(const Comparer: IEqualityComparer<T>);
+    destructor Destroy; override;
+
+    function Contains(const Value: T): Boolean; override;
+
+    function Add(const Value: T): Boolean;
+    function Remove(const Value: T): Boolean;
+    procedure Clear;
+
+    procedure UnionWith(const Other: IReadOnlyCollection<T>);
+    procedure IntersectWith(const Other: IReadOnlyCollection<T>);
+    procedure ExceptWith(const Other: IReadOnlyCollection<T>);
+    function IsSubsetOf(const Other: IReadOnlyCollection<T>): Boolean;
+    function SetEquals(const Other: IReadOnlyCollection<T>): Boolean;
+
+    function AsReadOnly: IReadOnlyCollection<T>;
+  end;
+
+implementation
+
+{ TGuardedSet<T> }
+
+constructor TGuardedSet<T>.Create(const Comparer: IEqualityComparer<T>);
+begin
+  inherited Create;
+  FComparer := Comparer;
+  if not Assigned(FComparer) then
+  begin
+    FComparer := TEqualityComparer<T>.Default;
+  end;
+  FItems := TDictionary<T, T>.Create(FComparer);
+end;
+
+destructor TGuardedSet<T>.Destroy;
+begin
+  FItems.Free;
+  inherited Destroy;
+end;
+
+function TGuardedSet<T>.Contains(const Value: T): Boolean;
+begin
+  Lock;
+  try
+    Result := FItems.ContainsKey(Value);
+  finally
+    Unlock;
+  end;
+end;
+
+function TGuardedSet<T>.Add(const Value: T): Boolean;
+begin
+  Lock;
+  try
+    Result := FItems.TryAdd(Value, Value);
+  finally
+    Unlock;
+  end;
+end;
+
+function TGuardedSet<T>.Remove(const Value: T): Boolean;
+begin
+  // Declared outside the lock, so the element is not released before the lock is left.
+  var Removed: T;
+  Lock;
+  try
+    Result := FItems.TryGetValue(Value, Removed);
+    if Result then
+    begin
+      FItems.Remove(Value);
+    end;
+  finally
+    Unlock;
+  end;
+end;
+
+procedure TGuardedSet<T>.Clear;
+begin
+  const Replacement = TDictionary<T, T>.Create(FComparer);
+
+  var Discarded: TDictionary<T, T>;
+  Lock;
+  try
+    Discarded := FItems;
+    FItems    := Replacement;
+  finally
+    Unlock;
+  end;
+
+  Discarded.Free;
+end;
+
+procedure TGuardedSet<T>.UnionWith(const Other: IReadOnlyCollection<T>);
+begin
+  const Incoming = Other.ToArray;
+
+  Lock;
+  try
+    for var Element in Incoming do
+    begin
+      FItems.TryAdd(Element, Element);
+    end;
+  finally
+    Unlock;
+  end;
+end;
+
+procedure TGuardedSet<T>.IntersectWith(const Other: IReadOnlyCollection<T>);
+begin
+  const Incoming = Other.ToArray;
+  const Lookup = CreateLookup(Incoming);
+  try
+    // Keeps the removed elements alive until the lock is left.
+    var Previous: TArray<T>;
+    Lock;
+    try
+      Previous := Snapshot;
+      for var Element in Previous do
+      begin
+        if not Lookup.ContainsKey(Element) then
+        begin
+          FItems.Remove(Element);
+        end;
+      end;
+    finally
+      Unlock;
+    end;
+  finally
+    Lookup.Free;
+  end;
+end;
+
+procedure TGuardedSet<T>.ExceptWith(const Other: IReadOnlyCollection<T>);
+begin
+  const Incoming = Other.ToArray;
+
+  // Keeps the removed elements alive until the lock is left.
+  var Previous: TArray<T>;
+  Lock;
+  try
+    Previous := Snapshot;
+    for var Element in Incoming do
+    begin
+      FItems.Remove(Element);
+    end;
+  finally
+    Unlock;
+  end;
+end;
+
+function TGuardedSet<T>.IsSubsetOf(const Other: IReadOnlyCollection<T>): Boolean;
+begin
+  const Incoming = Other.ToArray;
+  const Lookup = CreateLookup(Incoming);
+  try
+    Lock;
+    try
+      Result := IsCoveredBy(Lookup);
+    finally
+      Unlock;
+    end;
+  finally
+    Lookup.Free;
+  end;
+end;
+
+function TGuardedSet<T>.SetEquals(const Other: IReadOnlyCollection<T>): Boolean;
+begin
+  const Incoming = Other.ToArray;
+  const Lookup = CreateLookup(Incoming);
+  try
+    Lock;
+    try
+      const HasSameCount = (Lookup.Count = FItems.Count);
+      Result := HasSameCount and IsCoveredBy(Lookup);
+    finally
+      Unlock;
+    end;
+  finally
+    Lookup.Free;
+  end;
+end;
+
+function TGuardedSet<T>.AsReadOnly: IReadOnlyCollection<T>;
+begin
+  Result := TReadOnlyCollection<T>.Create(Self);
+end;
+
+function TGuardedSet<T>.Snapshot: TArray<T>;
+begin
+  Result := FItems.Values.ToArray;
+end;
+
+function TGuardedSet<T>.ItemCount: Integer;
+begin
+  Result := Integer(FItems.Count);
+end;
+
+function TGuardedSet<T>.EqualityComparer: IEqualityComparer<T>;
+begin
+  Result := FComparer;
+end;
+
+function TGuardedSet<T>.CreateLookup(const Values: TArray<T>): TDictionary<T, Boolean>;
+begin
+  Result := TDictionary<T, Boolean>.Create(FComparer);
+  try
+    for var Element in Values do
+    begin
+      Result.AddOrSetValue(Element, True);
+    end;
+  except
+    Result.Free;
+    raise;
+  end;
+end;
+
+function TGuardedSet<T>.IsCoveredBy(const Lookup: TDictionary<T, Boolean>): Boolean;
+begin
+  for var Element in FItems.Keys do
+  begin
+    if not Lookup.ContainsKey(Element) then
+      Exit(False);
+  end;
+
+  Result := True;
+end;
+
+end.
