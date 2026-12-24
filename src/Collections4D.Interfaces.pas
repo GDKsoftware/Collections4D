@@ -97,6 +97,47 @@ type
     property IsEmpty: Boolean read GetIsEmpty;
   end;
 
+  // Reading a collection; iterating and querying work on a snapshot taken at that moment.
+  // The collection interfaces have no GUID: all instantiations of a generic interface would share it.
+  IReadOnlyCollection<T> = interface
+    function GetCount: Integer;
+    function GetIsEmpty: Boolean;
+
+    function Contains(const Value: T): Boolean;
+    function ToArray: TArray<T>;
+    function Query: TQuery<T>;
+    function GetEnumerator: TSnapshotEnumerator<T>;
+
+    property Count: Integer read GetCount;
+    property IsEmpty: Boolean read GetIsEmpty;
+  end;
+
+  // First in, first out. Reading starts at the item that leaves first.
+  IQueue<T> = interface(IReadOnlyCollection<T>)
+    procedure Enqueue(const Value: T);
+
+    function Dequeue: T;
+    function TryDequeue(out Value: T): Boolean;
+
+    function Peek: T;
+    function TryPeek(out Value: T): Boolean;
+
+    procedure Clear;
+  end;
+
+  // Last in, first out. Reading starts at the top.
+  IStack<T> = interface(IReadOnlyCollection<T>)
+    procedure Push(const Value: T);
+
+    function Pop: T;
+    function TryPop(out Value: T): Boolean;
+
+    function Peek: T;
+    function TryPeek(out Value: T): Boolean;
+
+    procedure Clear;
+  end;
+
 implementation
 
 { TSnapshotEnumerator<T> }

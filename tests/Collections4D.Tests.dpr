@@ -10,6 +10,14 @@ uses
   Collections4D.Exceptions in '..\src\Collections4D.Exceptions.pas',
   Collections4D.Interfaces in '..\src\Collections4D.Interfaces.pas',
   Collections4D.Query in '..\src\Collections4D.Query.pas',
+  Collections4D.Guarded in '..\src\Collections4D.Guarded.pas',
+  Collections4D.Queue in '..\src\Collections4D.Queue.pas',
+  Collections4D.Stack in '..\src\Collections4D.Stack.pas',
+  Collections4D.Factory in '..\src\Collections4D.Factory.pas',
+  Collections4D.TestThreads in 'Collections4D.TestThreads.pas',
+  Collections4D.Guarded.Tests in 'Collections4D.Guarded.Tests.pas',
+  Collections4D.Queue.Tests in 'Collections4D.Queue.Tests.pas',
+  Collections4D.Stack.Tests in 'Collections4D.Stack.Tests.pas',
   Collections4D.Query.Tests in 'Collections4D.Query.Tests.pas';
 
 begin
