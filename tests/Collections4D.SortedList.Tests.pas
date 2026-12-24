@@ -133,7 +133,7 @@ procedure TSortedListTests.AssertItems(const Expected: string; const Items: TArr
 begin
   var Texts: TArray<string>;
   SetLength(Texts, Length(Items));
-  for var Index := 0 to High(Items) do
+  for var Index: Integer := 0 to High(Items) do
   begin
     Texts[Index] := Items[Index].ToString;
   end;
@@ -343,7 +343,7 @@ begin
 
   Assert.AreEqual(ItemCount, List.Count);
   const Items = List.ToArray;
-  for var Index := 0 to High(Items) do
+  for var Index: Integer := 0 to High(Items) do
   begin
     const FailureMessage = Format('Position %d', [Index]);
     Assert.AreEqual(Index, Items[Index], FailureMessage);
