@@ -34,7 +34,13 @@ uses
   Collections4D.UniqueSet in '..\src\Collections4D.UniqueSet.pas',
   Collections4D.MultiMap in '..\src\Collections4D.MultiMap.pas',
   Collections4D.UniqueSet.Tests in 'Collections4D.UniqueSet.Tests.pas',
-  Collections4D.MultiMap.Tests in 'Collections4D.MultiMap.Tests.pas';
+  Collections4D.MultiMap.Tests in 'Collections4D.MultiMap.Tests.pas',
+  Collections4D.Container.Exceptions in '..\src\Collections4D.Container.Exceptions.pas',
+  Collections4D.Container.Interfaces in '..\src\Collections4D.Container.Interfaces.pas',
+  Collections4D.Container.Registration in '..\src\Collections4D.Container.Registration.pas',
+  Collections4D.Container in '..\src\Collections4D.Container.pas',
+  Collections4D.Container.TestTypes in 'Collections4D.Container.TestTypes.pas',
+  Collections4D.Container.Registration.Tests in 'Collections4D.Container.Registration.Tests.pas';
 
 begin
   TMemoryCheck.Install;
