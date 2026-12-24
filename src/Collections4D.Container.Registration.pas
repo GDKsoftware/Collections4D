@@ -8,6 +8,7 @@ uses
   System.SyncObjs,
   System.Generics.Collections,
   Collections4D.Container.Exceptions,
+  Collections4D.Container.Identity,
   Collections4D.Container.Interfaces;
 
 type
@@ -38,11 +39,13 @@ type
 
     procedure GuardGuid(const InterfaceType: PTypeInfo);
     procedure GuardImplements(const InterfaceType: PTypeInfo; const ImplementationClass: TClass);
+    procedure GuardUnambiguous(const ImplementationClass: TClass);
     procedure GuardFactory(const InterfaceType: PTypeInfo; const Factory: TServiceFactory);
     procedure Append(const Registration: IRegistration);
 
     // Called inside the lock.
     procedure GuardUnique(const Registration: IRegistration);
+    procedure GuardNotCopied(const Existing: IRegistration; const Registration: IRegistration);
 
   public
     constructor Create;
@@ -119,6 +122,7 @@ procedure TContainerRegistry.AddClass(const InterfaceType: PTypeInfo; const Impl
 begin
   GuardGuid(InterfaceType);
   GuardImplements(InterfaceType, ImplementationClass);
+  GuardUnambiguous(ImplementationClass);
 
   const Registration: IRegistration = TRegistration.Create(InterfaceType, ImplementationClass, nil, Lifetime, Name);
   Append(Registration);
@@ -156,13 +160,24 @@ end;
 
 procedure TContainerRegistry.GuardImplements(const InterfaceType: PTypeInfo; const ImplementationClass: TClass);
 begin
-  // The table of the class includes what its ancestors list, but not the ancestors of a listed interface.
-  const TypeData = GetTypeData(InterfaceType);
-  const InterfaceEntry = ImplementationClass.GetInterfaceEntry(TypeData.Guid);
-  if not Assigned(InterfaceEntry) then
+  const IsImplemented = TClassInterfaces.Lists(ImplementationClass, InterfaceType);
+  if not IsImplemented then
   begin
     const InterfaceName = GetTypeName(InterfaceType);
     raise ERegistration.CreateFmt(InterfaceNotImplementedMessage, [ImplementationClass.ClassName, InterfaceName]);
+  end;
+end;
+
+procedure TContainerRegistry.GuardUnambiguous(const ImplementationClass: TClass);
+begin
+  var First: PTypeInfo;
+  var Second: PTypeInfo;
+  const HasSiblings = TClassInterfaces.TryFindSiblings(ImplementationClass, First, Second);
+  if HasSiblings then
+  begin
+    const FirstName = GetTypeName(First);
+    const SecondName = GetTypeName(Second);
+    raise ERegistration.CreateFmt(SiblingInterfacesMessage, [ImplementationClass.ClassName, FirstName, SecondName]);
   end;
 end;
 
@@ -188,15 +203,28 @@ end;
 
 procedure TContainerRegistry.GuardUnique(const Registration: IRegistration);
 begin
+  const Key = TServiceIdentity.Key(Registration.InterfaceType, Registration.Name);
   for var Existing in FRegistrations do
   begin
-    const IsSameService = (IsEqualGUID(Existing.Guid, Registration.Guid) and
-                           (Existing.Name = Registration.Name));
+    GuardNotCopied(Existing, Registration);
+
+    const IsSameService = (TServiceIdentity.Key(Existing.InterfaceType, Existing.Name) = Key);
     if IsSameService then
     begin
       const InterfaceName = GetTypeName(Registration.InterfaceType);
       raise ERegistration.CreateFmt(DuplicateRegistrationMessage, [InterfaceName, Registration.Name]);
     end;
+  end;
+end;
+
+procedure TContainerRegistry.GuardNotCopied(const Existing: IRegistration; const Registration: IRegistration);
+begin
+  const IsCopy = TServiceIdentity.IsCopiedGuid(Existing.InterfaceType, Registration.InterfaceType);
+  if IsCopy then
+  begin
+    const ExistingName = GetTypeName(Existing.InterfaceType);
+    const InterfaceName = GetTypeName(Registration.InterfaceType);
+    raise ERegistration.CreateFmt(CopiedGuidMessage, [ExistingName, InterfaceName]);
   end;
 end;
 

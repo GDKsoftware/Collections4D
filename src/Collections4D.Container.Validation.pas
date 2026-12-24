@@ -27,7 +27,8 @@ uses
   System.SysUtils,
   System.Rtti,
   System.Generics.Collections,
-  Collections4D.Container.Exceptions;
+  Collections4D.Container.Exceptions,
+  Collections4D.Container.Identity;
 
 type
   // Where one constructor parameter gets its value from.
@@ -64,7 +65,8 @@ type
   TConstructorSelector = class
   private
     FContext: TRttiContext;
-    FUnnamedServices: TDictionary<TGUID, IRegistration>;
+    // By the key of the service.
+    FUnnamedServices: TDictionary<string, IRegistration>;
 
     function FindDeclaringType(const ImplementationClass: TClass): TRttiType;
     function DeclaresUnreadableCreate(const RttiType: TRttiType): Boolean;
@@ -260,14 +262,15 @@ constructor TConstructorSelector.Create(const Context: TRttiContext; const Regis
 begin
   inherited Create;
   FContext         := Context;
-  FUnnamedServices := TDictionary<TGUID, IRegistration>.Create;
+  FUnnamedServices := TDictionary<string, IRegistration>.Create;
 
   for var Registration in Registrations do
   begin
     const IsUnnamed = Registration.Name.IsEmpty;
     if IsUnnamed then
     begin
-      FUnnamedServices.AddOrSetValue(Registration.Guid, Registration);
+      const Key = TServiceIdentity.Key(Registration.InterfaceType, '');
+      FUnnamedServices.AddOrSetValue(Key, Registration);
     end;
   end;
 end;
@@ -399,7 +402,8 @@ begin
   const HasGuid = (ifHasGuid in TypeData.IntfFlags);
   if HasGuid then
   begin
-    FUnnamedServices.TryGetValue(TypeData.Guid, Result);
+    const Key = TServiceIdentity.Key(ParameterType.Handle, '');
+    FUnnamedServices.TryGetValue(Key, Result);
   end;
 end;
 

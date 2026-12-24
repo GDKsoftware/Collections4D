@@ -11,8 +11,8 @@ type
   TLifetime = (Transient, Singleton, Scoped);
   {$SCOPEDENUMS OFF}
 
-  // What a factory gets its own dependencies from. A service is identified by the GUID of the
-  // interface together with the case-sensitive name; the result is a reference of that interface.
+  // What a factory gets its own dependencies from. A service is identified by its interface, that is
+  // GUID and type name, together with the case-sensitive name; the result is a reference of that interface.
   IResolver = interface
     ['{3D8A6C14-9F27-4B5E-8C02-E1A7B4936D5F}']
     // Raises EResolve when the service cannot be delivered.
@@ -43,7 +43,7 @@ type
   end;
 
   // Collects registrations; safe to share between threads.
-  // A service is identified by the GUID of its interface together with the case-sensitive name.
+  // A service is identified by its interface, that is GUID and type name, together with the case-sensitive name.
   IContainerBuilder = interface
     ['{5B20E9C3-1D74-4A6F-BE58-0C9F3A27D841}']
     procedure AddClass(const InterfaceType: PTypeInfo; const ImplementationClass: TClass; const Lifetime: TLifetime; const Name: string);

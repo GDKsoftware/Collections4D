@@ -37,6 +37,7 @@ uses
   Collections4D.MultiMap.Tests in 'Collections4D.MultiMap.Tests.pas',
   Collections4D.Container.Exceptions in '..\src\Collections4D.Container.Exceptions.pas',
   Collections4D.Container.Interfaces in '..\src\Collections4D.Container.Interfaces.pas',
+  Collections4D.Container.Identity in '..\src\Collections4D.Container.Identity.pas',
   Collections4D.Container.Registration in '..\src\Collections4D.Container.Registration.pas',
   Collections4D.Container.Validation in '..\src\Collections4D.Container.Validation.pas',
   Collections4D.Container.Resolution in '..\src\Collections4D.Container.Resolution.pas',

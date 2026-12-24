@@ -200,6 +200,8 @@ const
   DefaultLeafName    = 'leaf';
   BrittleLeafName    = 'brittle';
   BrittleLeafMessage = 'The leaf broke';
+  CustomerContents   = 'customers';
+  InvoiceContents    = 'invoices';
 
 type
   // The services and classes below are resolved; most of them report what happens to them.
@@ -317,6 +319,77 @@ type
     destructor Destroy; override;
 
     property Leaf: ILeaf read FLeaf implements ILeaf;
+  end;
+
+  // What the instantiations of IStore below are a store of.
+  TCustomer = class;
+  TInvoice = class;
+
+  // All instantiations share this GUID.
+  IStore<T> = interface
+    ['{D5A0B7C2-1E84-4F39-9B6D-30C7A2F8E514}']
+    function Contents: string;
+  end;
+
+  IBilling = interface
+    ['{E6B1C8D3-2F95-404A-AC7E-41D8B3092625}']
+    function Contents: string;
+  end;
+
+  TCustomer = class
+  end;
+
+  TInvoice = class
+  end;
+
+  TCustomerStore = class(TInterfacedObject, IStore<TCustomer>)
+  public
+    function Contents: string;
+  end;
+
+  TInvoiceStore = class(TInterfacedObject, IStore<TInvoice>)
+  public
+    function Contents: string;
+  end;
+
+  // Gets IStore<TInvoice> from its ancestor.
+  TInheritedInvoiceStore = class(TInvoiceStore);
+
+  // Lists the instantiation of its ancestor again.
+  TRelistingInvoiceStore = class(TInvoiceStore, IStore<TInvoice>);
+
+  // A lookup by GUID cannot tell its two interfaces apart.
+  TDoubleStore = class(TInterfacedObject, IStore<TCustomer>, IStore<TInvoice>)
+  public
+    function CustomerContents: string;
+    function InvoiceContents: string;
+
+    function IStore<TCustomer>.Contents = CustomerContents;
+    function IStore<TInvoice>.Contents = InvoiceContents;
+  end;
+
+  // Adds the second instantiation to the one of its ancestor.
+  TExtendedInvoiceStore = class(TInvoiceStore, IStore<TCustomer>);
+
+  TBilling = class(TInterfacedObject, IBilling)
+  private
+    FContents: string;
+
+  public
+    constructor Create(const Customers: IStore<TCustomer>; const Invoices: IStore<TInvoice>);
+
+    function Contents: string;
+  end;
+
+  // Has the GUID of IGreeter, as after copying its declaration.
+  ICopiedGreeter = interface
+    ['{6F1C9B52-3E0A-4C7D-9A41-2B8E5D70C613}']
+    function Greet: string;
+  end;
+
+  TCopiedGreeter = class(TInterfacedObject, ICopiedGreeter)
+  public
+    function Greet: string;
   end;
 
 implementation
@@ -657,6 +730,52 @@ destructor TEmptyDelegatingLeaf.Destroy;
 begin
   TDestructionLog.Add('delegating');
   inherited Destroy;
+end;
+
+{ TCustomerStore }
+
+function TCustomerStore.Contents: string;
+begin
+  Result := CustomerContents;
+end;
+
+{ TInvoiceStore }
+
+function TInvoiceStore.Contents: string;
+begin
+  Result := InvoiceContents;
+end;
+
+{ TDoubleStore }
+
+function TDoubleStore.CustomerContents: string;
+begin
+  Result := CustomerContents;
+end;
+
+function TDoubleStore.InvoiceContents: string;
+begin
+  Result := InvoiceContents;
+end;
+
+{ TBilling }
+
+constructor TBilling.Create(const Customers: IStore<TCustomer>; const Invoices: IStore<TInvoice>);
+begin
+  inherited Create;
+  FContents := Format('%s,%s', [Customers.Contents, Invoices.Contents]);
+end;
+
+function TBilling.Contents: string;
+begin
+  Result := FContents;
+end;
+
+{ TCopiedGreeter }
+
+function TCopiedGreeter.Greet: string;
+begin
+  Result := 'Hi';
 end;
 
 end.

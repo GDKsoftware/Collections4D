@@ -103,6 +103,7 @@
         <DCCReference Include="Collections4D.MultiMap.Tests.pas"/>
         <DCCReference Include="..\src\Collections4D.Container.Exceptions.pas"/>
         <DCCReference Include="..\src\Collections4D.Container.Interfaces.pas"/>
+        <DCCReference Include="..\src\Collections4D.Container.Identity.pas"/>
         <DCCReference Include="..\src\Collections4D.Container.Registration.pas"/>
         <DCCReference Include="..\src\Collections4D.Container.Validation.pas"/>
         <DCCReference Include="..\src\Collections4D.Container.Resolution.pas"/>

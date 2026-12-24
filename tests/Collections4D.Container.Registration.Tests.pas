@@ -44,6 +44,24 @@ type
     [Test]
     procedure Add_ClassInheritingInterface_IsAccepted;
     [Test]
+    procedure Add_TwoInstantiations_AreSeparateServices;
+    [Test]
+    procedure Add_SameInstantiationAndName_RaisesRegistration;
+    [Test]
+    procedure Add_CopiedGuid_RaisesRegistration;
+    [Test]
+    procedure Add_ClassOfOtherInstantiation_RaisesRegistration;
+    [Test]
+    procedure Add_ClassWithCopiedGuidOnly_RaisesRegistration;
+    [Test]
+    [TestCase('Listed together', 'False')]
+    [TestCase('Added by a descendant', 'True')]
+    procedure Add_ClassWithTwoInstantiations_RaisesRegistration(const IsExtended: Boolean);
+    [Test]
+    [TestCase('From an ancestor', 'False')]
+    [TestCase('Listed again', 'True')]
+    procedure Add_InheritedInstantiation_IsAccepted(const IsRelisted: Boolean);
+    [Test]
     procedure Add_NilFactory_RaisesRegistration;
     [Test]
     procedure Add_UninitializedBuilder_RaisesRegistration;
@@ -64,11 +82,14 @@ type
 implementation
 
 const
-  GreeterTypeName = 'IGreeter';
-  PoliteName      = 'polite';
-  TransientName   = 'transient';
-  SingletonName   = 'singleton';
-  ScopedName      = 'scoped';
+  GreeterTypeName    = 'IGreeter';
+  PoliteName         = 'polite';
+  TransientName      = 'transient';
+  SingletonName      = 'singleton';
+  ScopedName         = 'scoped';
+  NotImplementedHint = 'does not implement';
+  CustomerArgument   = 'TCustomer>';
+  InvoiceArgument    = 'TInvoice>';
 
 { TContainerRegistrationTests }
 
@@ -150,6 +171,100 @@ end;
 procedure TContainerRegistrationTests.Add_ClassInheritingInterface_IsAccepted;
 begin
   FBuilder.AddTransient<IGreeter, TInheritedGreeter>;
+
+  Assert.AreEqual<NativeInt>(1, Length(FBuilder.Registry.GetRegistrations));
+end;
+
+procedure TContainerRegistrationTests.Add_TwoInstantiations_AreSeparateServices;
+begin
+  FBuilder.AddTransient<IStore<TCustomer>, TCustomerStore>;
+  FBuilder.AddTransient<IStore<TInvoice>, TInvoiceStore>;
+
+  Assert.AreEqual<NativeInt>(2, Length(FBuilder.Registry.GetRegistrations));
+end;
+
+procedure TContainerRegistrationTests.Add_SameInstantiationAndName_RaisesRegistration;
+begin
+  FBuilder.AddTransient<IStore<TInvoice>, TInvoiceStore>(PoliteName);
+
+  const ErrorMessage = CaptureRegistrationError(
+    procedure
+    begin
+      FBuilder.AddSingleton<IStore<TInvoice>, TInheritedInvoiceStore>(PoliteName);
+    end);
+
+  Assert.Contains(ErrorMessage, 'already registered');
+  Assert.Contains(ErrorMessage, InvoiceArgument);
+end;
+
+procedure TContainerRegistrationTests.Add_CopiedGuid_RaisesRegistration;
+begin
+  FBuilder.AddTransient<IGreeter, TGreeter>;
+
+  const ErrorMessage = CaptureRegistrationError(
+    procedure
+    begin
+      FBuilder.AddTransient<ICopiedGreeter, TCopiedGreeter>(PoliteName);
+    end);
+
+  Assert.Contains(ErrorMessage, GreeterTypeName);
+  Assert.Contains(ErrorMessage, 'ICopiedGreeter');
+  Assert.AreEqual<NativeInt>(1, Length(FBuilder.Registry.GetRegistrations));
+end;
+
+procedure TContainerRegistrationTests.Add_ClassOfOtherInstantiation_RaisesRegistration;
+begin
+  const ErrorMessage = CaptureRegistrationError(
+    procedure
+    begin
+      FBuilder.AddTransient<IStore<TCustomer>, TInvoiceStore>;
+    end);
+
+  Assert.Contains(ErrorMessage, NotImplementedHint);
+  Assert.Contains(ErrorMessage, CustomerArgument);
+end;
+
+procedure TContainerRegistrationTests.Add_ClassWithCopiedGuidOnly_RaisesRegistration;
+begin
+  const ErrorMessage = CaptureRegistrationError(
+    procedure
+    begin
+      FBuilder.AddTransient<IGreeter, TCopiedGreeter>;
+    end);
+
+  Assert.Contains(ErrorMessage, NotImplementedHint);
+end;
+
+procedure TContainerRegistrationTests.Add_ClassWithTwoInstantiations_RaisesRegistration(const IsExtended: Boolean);
+begin
+  const ErrorMessage = CaptureRegistrationError(
+    procedure
+    begin
+      if IsExtended then
+      begin
+        FBuilder.AddTransient<IStore<TInvoice>, TExtendedInvoiceStore>;
+      end
+      else
+      begin
+        FBuilder.AddTransient<IStore<TInvoice>, TDoubleStore>;
+      end;
+    end);
+
+  Assert.Contains(ErrorMessage, 'cannot tell them apart');
+  Assert.Contains(ErrorMessage, CustomerArgument);
+  Assert.Contains(ErrorMessage, InvoiceArgument);
+end;
+
+procedure TContainerRegistrationTests.Add_InheritedInstantiation_IsAccepted(const IsRelisted: Boolean);
+begin
+  if IsRelisted then
+  begin
+    FBuilder.AddTransient<IStore<TInvoice>, TRelistingInvoiceStore>;
+  end
+  else
+  begin
+    FBuilder.AddTransient<IStore<TInvoice>, TInheritedInvoiceStore>;
+  end;
 
   Assert.AreEqual<NativeInt>(1, Length(FBuilder.Registry.GetRegistrations));
 end;

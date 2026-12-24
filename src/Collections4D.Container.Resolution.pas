@@ -21,6 +21,7 @@ uses
   System.SyncObjs,
   System.Generics.Collections,
   Collections4D.Container.Exceptions,
+  Collections4D.Container.Identity,
   Collections4D.Container.Validation;
 
 type
@@ -96,6 +97,7 @@ type
     function ResolveArguments(const Plan: IConstructionPlan): TArray<TValue>;
     function TakeReference(const Instance: TObject; const Registration: IRegistration): IInterface;
     function Produce(const Registration: IRegistration; const Resolver: IResolver): IInterface;
+    function Delivers(const Product: IInterface; const Registration: IRegistration; out Service: IInterface): Boolean;
     function DescribePathTo(const LastService: string): string;
 
   public
@@ -112,8 +114,6 @@ type
     // Filled by the constructor and never changed, so that it is read without a lock.
     FServices: TDictionary<string, IRegistration>;
     FSingletons: TInstanceCache;
-
-    class function ServiceKey(const Guid: TGUID; const Name: string): string; static;
 
     function CreateResolver: IResolver;
 
@@ -404,13 +404,27 @@ begin
     raise EResolve.CreateFmt(FactoryReturnedNilMessage, [FailedPath]);
   end;
 
-  const IsSupported = Supports(Product, Registration.Guid, Result);
-  if not IsSupported then
+  const IsDelivered = Delivers(Product, Registration, Result);
+  if not IsDelivered then
   begin
     const Service = TServiceDescription.Describe(Registration);
     const FailedPath = DescribePathTo(Service);
     raise EResolve.CreateFmt(FactoryResultUnsupportedMessage, [FailedPath]);
   end;
+end;
+
+function TServiceResolver.Delivers(const Product: IInterface; const Registration: IRegistration; out Service: IInterface): Boolean;
+begin
+  if not Supports(Product, Registration.Guid, Service) then
+  begin
+    Exit(False);
+  end;
+
+  // Asked by GUID, a class that also lists a sibling of the interface may have handed out the sibling.
+  const Provider = TObject(Product);
+  const IsAmbiguous = (Assigned(Provider) and
+                       TClassInterfaces.ListsSibling(Provider.ClassType, Registration.InterfaceType));
+  Result := not IsAmbiguous;
 end;
 
 function TServiceResolver.DescribePathTo(const LastService: string): string;
@@ -421,13 +435,6 @@ end;
 
 { TResolvingContainer }
 
-class function TResolvingContainer.ServiceKey(const Guid: TGUID; const Name: string): string;
-begin
-  // A GUID as text has a fixed length, so two services never share a key.
-  const GuidText = GUIDToString(Guid);
-  Result := Format('%s%s', [GuidText, Name]);
-end;
-
 constructor TResolvingContainer.Create(const Model: IContainerModel);
 begin
   inherited Create;
@@ -437,7 +444,7 @@ begin
 
   for var Registration in Model.GetRegistrations do
   begin
-    const Key = ServiceKey(Registration.Guid, Registration.Name);
+    const Key = TServiceIdentity.Key(Registration.InterfaceType, Registration.Name);
     FServices.Add(Key, Registration);
   end;
 end;
@@ -489,7 +496,7 @@ begin
     Exit(False);
   end;
 
-  const Key = ServiceKey(TypeData.Guid, Name);
+  const Key = TServiceIdentity.Key(InterfaceType, Name);
   Result := FServices.TryGetValue(Key, Registration);
 end;
 

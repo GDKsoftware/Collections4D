@@ -53,6 +53,10 @@ type
     procedure Build_Diamond_IsAccepted;
 
     [Test]
+    procedure Build_BothInstantiations_PlansEachItsOwn;
+    [Test]
+    procedure Build_OtherInstantiationOnly_IsMissing;
+    [Test]
     procedure Build_MissingDependency_ReportsPath;
     [Test]
     procedure Build_MissingDependency_DoesNotFallBackToTObject;
@@ -247,6 +251,29 @@ begin
   FBuilder.AddTransient<IConnection, TConnection>;
 
   CheckBuildError([]);
+end;
+
+procedure TContainerValidationTests.Build_BothInstantiations_PlansEachItsOwn;
+begin
+  FBuilder.AddTransient<IBilling, TBilling>;
+  FBuilder.AddTransient<IStore<TCustomer>, TCustomerStore>;
+  FBuilder.AddTransient<IStore<TInvoice>, TInvoiceStore>;
+
+  const Container = FBuilder.Build;
+  const Plan = GetPlan(Container, 0);
+  const Dependencies = Plan.Dependencies;
+
+  Assert.AreEqual<NativeInt>(2, Length(Dependencies));
+  Assert.IsTrue(Dependencies[0].ImplementationClass = TCustomerStore);
+  Assert.IsTrue(Dependencies[1].ImplementationClass = TInvoiceStore);
+end;
+
+procedure TContainerValidationTests.Build_OtherInstantiationOnly_IsMissing;
+begin
+  FBuilder.AddTransient<IBilling, TBilling>;
+  FBuilder.AddTransient<IStore<TCustomer>, TCustomerStore>;
+
+  CheckBuildError(['IBilling -> IStore<Collections4D.Container.TestTypes.TInvoice> (not registered)']);
 end;
 
 procedure TContainerValidationTests.Build_MissingDependency_ReportsPath;

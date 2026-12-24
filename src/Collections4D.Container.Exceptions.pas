@@ -17,6 +17,8 @@ resourcestring
   InterfaceWithoutGuidMessage = 'Interface %s has no GUID';
   InterfaceNotImplementedMessage = 'Class %s does not implement interface %s';
   FactoryNotAssignedMessage = 'The factory for interface %s is not assigned';
+  CopiedGuidMessage = 'Interfaces %s and %s have the same GUID';
+  SiblingInterfacesMessage = 'Class %s implements %s and %s, which share one GUID, so a lookup cannot tell them apart';
   BuilderNotCreatedMessage = 'Cannot register interface %s: the builder was not created with TContainerBuilder.New';
   BuildWithoutBuilderMessage = 'Cannot build the container: the builder was not created with TContainerBuilder.New';
 

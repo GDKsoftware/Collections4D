@@ -19,6 +19,8 @@ type
 
     // Empty when the action raises nothing; other exception classes pass through.
     function CaptureResolveError(const Action: TProc): string;
+    function CreateInvoiceStore(Resolver: TResolver): IStore<TInvoice>;
+    function CreateDoubleStore(Resolver: TResolver): IStore<TInvoice>;
     function CreateOakBranch(Resolver: TResolver): IBranch;
     function CreateOakLeaf(Resolver: TResolver): ILeaf;
     function CreateConnectionFromReport(Resolver: TResolver): IConnection;
@@ -47,6 +49,21 @@ type
     procedure Resolve_NamedServiceThroughFactory_IsInjected;
     [Test]
     procedure Resolve_ClassInheritingConstructor_IsCreated;
+
+    [Test]
+    procedure Resolve_BothInstantiations_DeliversEachItsOwn;
+    [Test]
+    procedure Resolve_ConstructorWithBothInstantiations_InjectsEachItsOwn;
+    [Test]
+    procedure Resolve_OtherInstantiationOnly_IsNotRegistered;
+    [Test]
+    procedure Resolve_FactoryOfGenericInterface_DeliversResult;
+    [Test]
+    procedure Resolve_InstantiationFromAncestor_IsDelivered;
+    [Test]
+    procedure Resolve_FactoryResultWithTwoInstantiations_RaisesResolve;
+    [Test]
+    procedure Resolve_CopiedGuid_IsNotRegistered;
 
     [Test]
     procedure Resolve_Unknown_RaisesResolve;
@@ -200,6 +217,95 @@ begin
   const Repository = FContainer.Resolve<IOrderRepository>;
 
   Assert.AreEqual('TInheritedRepository', (Repository as TObject).ClassName);
+end;
+
+procedure TContainerResolutionTests.Resolve_BothInstantiations_DeliversEachItsOwn;
+begin
+  FBuilder.AddSingleton<IStore<TCustomer>, TCustomerStore>;
+  FBuilder.AddSingleton<IStore<TInvoice>, TInvoiceStore>;
+  FContainer := FBuilder.Build;
+
+  const Customers = FContainer.Resolve<IStore<TCustomer>>;
+  const Invoices = FContainer.Resolve<IStore<TInvoice>>;
+
+  Assert.AreEqual(CustomerContents, Customers.Contents);
+  Assert.AreEqual(InvoiceContents, Invoices.Contents);
+end;
+
+procedure TContainerResolutionTests.Resolve_ConstructorWithBothInstantiations_InjectsEachItsOwn;
+begin
+  FBuilder.AddTransient<IStore<TCustomer>, TCustomerStore>;
+  FBuilder.AddTransient<IStore<TInvoice>, TInvoiceStore>;
+  FBuilder.AddTransient<IBilling, TBilling>;
+  FContainer := FBuilder.Build;
+
+  const Billing = FContainer.Resolve<IBilling>;
+
+  const Expected = Format('%s,%s', [CustomerContents, InvoiceContents]);
+  Assert.AreEqual(Expected, Billing.Contents);
+end;
+
+procedure TContainerResolutionTests.Resolve_OtherInstantiationOnly_IsNotRegistered;
+begin
+  FBuilder.AddSingleton<IStore<TCustomer>, TCustomerStore>;
+  FContainer := FBuilder.Build;
+
+  var Invoices: IStore<TInvoice>;
+  const Found = FContainer.TryResolve<IStore<TInvoice>>(Invoices);
+  const ErrorMessage = CaptureResolveError(
+    procedure
+    begin
+      FContainer.Resolve<IStore<TInvoice>>;
+    end);
+
+  Assert.IsFalse(Found);
+  Assert.AreEqual('IStore<Collections4D.Container.TestTypes.TInvoice> (not registered)', ErrorMessage);
+end;
+
+procedure TContainerResolutionTests.Resolve_FactoryOfGenericInterface_DeliversResult;
+begin
+  FBuilder.AddSingleton<IStore<TCustomer>, TCustomerStore>;
+  FBuilder.AddTransient<IStore<TInvoice>>(CreateInvoiceStore);
+  FContainer := FBuilder.Build;
+
+  const Invoices = FContainer.Resolve<IStore<TInvoice>>;
+
+  Assert.AreEqual(InvoiceContents, Invoices.Contents);
+end;
+
+procedure TContainerResolutionTests.Resolve_InstantiationFromAncestor_IsDelivered;
+begin
+  FBuilder.AddTransient<IStore<TInvoice>, TInheritedInvoiceStore>;
+  FContainer := FBuilder.Build;
+
+  const Invoices = FContainer.Resolve<IStore<TInvoice>>;
+
+  Assert.AreEqual(InvoiceContents, Invoices.Contents);
+end;
+
+procedure TContainerResolutionTests.Resolve_FactoryResultWithTwoInstantiations_RaisesResolve;
+begin
+  FBuilder.AddTransient<IStore<TInvoice>>(CreateDoubleStore);
+  FContainer := FBuilder.Build;
+
+  const ErrorMessage = CaptureResolveError(
+    procedure
+    begin
+      FContainer.Resolve<IStore<TInvoice>>;
+    end);
+
+  Assert.Contains(ErrorMessage, 'does not support the interface');
+end;
+
+procedure TContainerResolutionTests.Resolve_CopiedGuid_IsNotRegistered;
+begin
+  FBuilder.AddTransient<IGreeter, TGreeter>;
+  FContainer := FBuilder.Build;
+
+  var Greeter: ICopiedGreeter;
+  const Found = FContainer.TryResolve<ICopiedGreeter>(Greeter);
+
+  Assert.IsFalse(Found);
 end;
 
 procedure TContainerResolutionTests.Resolve_Unknown_RaisesResolve;
@@ -519,6 +625,16 @@ begin
       Result := E.Message;
     end;
   end;
+end;
+
+function TContainerResolutionTests.CreateInvoiceStore(Resolver: TResolver): IStore<TInvoice>;
+begin
+  Result := TInvoiceStore.Create;
+end;
+
+function TContainerResolutionTests.CreateDoubleStore(Resolver: TResolver): IStore<TInvoice>;
+begin
+  Result := TDoubleStore.Create;
 end;
 
 function TContainerResolutionTests.CreateOakBranch(Resolver: TResolver): IBranch;
