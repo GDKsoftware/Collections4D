@@ -1,5 +1,4 @@
-# Builds and runs the tests. Any hint, warning, failed test or memory leak gives a non-zero exit code,
-# except that an optimized Linux64 build (Release) only reports a memory leak.
+# Builds and runs the tests. Any hint, warning, failed test or memory leak gives a non-zero exit code.
 param(
     [ValidateSet('Win32', 'Win64', 'Linux64', 'All')]
     [string]$Platform = 'All',

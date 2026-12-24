@@ -12,7 +12,6 @@ type
     class function RunOnce(const ResultsSuffix: string): Boolean; static;
     class function AllFixturesFound(const RunResults: IRunResults): Boolean; static;
     class function ContainsFixture(const RunResults: IRunResults; const FixtureName: string): Boolean; static;
-    class function IsLeakReportOnly: Boolean; static;
     class function ResultsFileName(const Suffix: string): string; static;
     class function PlatformName: string; static;
 
@@ -54,20 +53,14 @@ begin
     Exit(ExitCodeTestsFailed);
 
   const HasLeak = (LeakedBlocks > 0);
-  if not HasLeak then
-    Exit(ExitCodeSuccess);
-
-  const LeakReport = Format('Memory leak detected: %d blocks outstanding after the second run.', [LeakedBlocks]);
-  System.Writeln(LeakReport);
-
-  const IsReportOnly = IsLeakReportOnly;
-  if IsReportOnly then
+  if HasLeak then
   begin
-    System.Writeln('Reported only: in an optimized Linux64 build a leak does not fail the run.');
-    Exit(ExitCodeSuccess);
+    const LeakReport = Format('Memory leak detected: %d blocks outstanding after the second run.', [LeakedBlocks]);
+    System.Writeln(LeakReport);
+    Exit(ExitCodeMemoryLeak);
   end;
 
-  Result := ExitCodeMemoryLeak;
+  Result := ExitCodeSuccess;
 end;
 
 class function TTestRunner.RunOnce(const ResultsSuffix: string): Boolean;
@@ -117,21 +110,6 @@ begin
   end;
 
   Result := False;
-end;
-
-// An optimized Linux64 build omits the cleanup of managed locals in a routine that calls a method which raises.
-// The blocks that stay behind are no leak in the tested code.
-class function TTestRunner.IsLeakReportOnly: Boolean;
-begin
-  {$IFDEF LINUX64}
-  {$IFOPT O+}
-  Result := True;
-  {$ELSE}
-  Result := False;
-  {$ENDIF}
-  {$ELSE}
-  Result := False;
-  {$ENDIF}
 end;
 
 // The results are written in the tests folder, two levels above the program.
