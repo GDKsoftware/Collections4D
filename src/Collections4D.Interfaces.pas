@@ -25,6 +25,9 @@ type
     property Current: T read GetCurrent;
   end;
 
+  // Declared ahead, because TQuery<T> creates dictionaries and dictionaries answer queries.
+  IDictionary<K, V> = interface;
+
   // A sequence of values. Every step runs immediately and returns a new query; the source array is never changed.
   TQuery<T> = record
   private
@@ -87,6 +90,10 @@ type
     function Any(const Predicate: TPredicate<T>): Boolean; overload;
     function All(const Predicate: TPredicate<T>): Boolean;
     function Contains(const Value: T): Boolean;
+
+    // The dictionary does not own the items; a duplicate key raises EDuplicateKey.
+    // A nil comparer means TEqualityComparer<K>.Default.
+    function ToDictionary<K>(const KeyOf: TFunc<T, K>; const Comparer: IEqualityComparer<K> = nil): IDictionary<K, T>;
 
     function Aggregate(const Combine: TFunc<T, T, T>): T;
     procedure ForEach(const Action: TProc<T>);
@@ -162,6 +169,43 @@ type
     function AsReadOnly: IReadOnlyList<T>;
   end;
 
+  // Reading a collection of values by key.
+  IReadOnlyDictionary<K, V> = interface(IReadOnlyCollection<TPair<K, V>>)
+    // Raises EKeyNotFound.
+    function GetItem(const Key: K): V;
+
+    function TryGetValue(const Key: K; out Value: V): Boolean;
+    function ContainsKey(const Key: K): Boolean;
+    function Keys: TArray<K>;
+    function Values: TArray<V>;
+
+    property Items[const Key: K]: V read GetItem; default;
+  end;
+
+  // A dictionary that owns its values frees one when it leaves, except through TryExtract.
+  IDictionary<K, V> = interface(IReadOnlyDictionary<K, V>)
+    // Adds the key or replaces its value.
+    procedure SetItem(const Key: K; const Value: V);
+
+    // Raises EDuplicateKey. Add and TryAdd leave a refused value with the caller.
+    procedure Add(const Key: K; const Value: V);
+    function TryAdd(const Key: K; const Value: V): Boolean;
+    procedure AddOrSet(const Key: K; const Value: V);
+    // Factory runs outside the lock. When another value was stored meanwhile, that value is returned
+    // and an owning dictionary frees the new one.
+    function GetOrAdd(const Key: K; const Factory: TFunc<K, V>): V;
+
+    function Remove(const Key: K): Boolean;
+    // Removes the key and hands its value to the caller without freeing it.
+    function TryExtract(const Key: K; out Value: V): Boolean;
+    procedure Clear;
+
+    // A view that follows the dictionary and cannot change it.
+    function AsReadOnly: IReadOnlyDictionary<K, V>;
+
+    property Items[const Key: K]: V read GetItem write SetItem; default;
+  end;
+
   // First in, first out. Reading starts at the item that leaves first.
   IQueue<T> = interface(IReadOnlyCollection<T>)
     procedure Enqueue(const Value: T);
@@ -189,6 +233,9 @@ type
   end;
 
 implementation
+
+uses
+  Collections4D.Dictionary;
 
 { TSnapshotEnumerator<T> }
 
@@ -555,6 +602,18 @@ begin
   end;
 
   Result := False;
+end;
+
+function TQuery<T>.ToDictionary<K>(const KeyOf: TFunc<T, K>; const Comparer: IEqualityComparer<K>): IDictionary<K, T>;
+begin
+  const Dictionary: IDictionary<K, T> = TGuardedDictionary<K, T>.Create(False, Comparer);
+  for var Element in FItems do
+  begin
+    const Key = KeyOf(Element);
+    Dictionary.Add(Key, Element);
+  end;
+
+  Result := Dictionary;
 end;
 
 function TQuery<T>.Aggregate(const Combine: TFunc<T, T, T>): T;

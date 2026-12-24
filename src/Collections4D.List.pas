@@ -3,7 +3,6 @@ unit Collections4D.List;
 interface
 
 uses
-  System.Rtti,
   System.Generics.Defaults,
   System.Generics.Collections,
   Collections4D.Exceptions,
@@ -58,8 +57,6 @@ type
   TGuardedList<T> = class(TGuardedIndexedList<T>, IReadOnlyCollection<T>, IReadOnlyList<T>, IList<T>)
   private
     procedure SetItem(const Index: Integer; const Value: T);
-
-    class function IsSameInstance(const Left: T; const Right: T): Boolean; static;
 
   public
     function Add(const Value: T): Integer;
@@ -278,13 +275,6 @@ end;
 
 { TGuardedList<T> }
 
-class function TGuardedList<T>.IsSameInstance(const Left: T; const Right: T): Boolean;
-begin
-  const LeftValue = TValue.From<T>(Left);
-  const RightValue = TValue.From<T>(Right);
-  Result := (LeftValue.AsObject = RightValue.AsObject);
-end;
-
 function TGuardedList<T>.Add(const Value: T): Integer;
 begin
   Lock;
@@ -347,7 +337,7 @@ begin
     Unlock;
   end;
 
-  const LeavesList = FOwnsObjects and not IsSameInstance(Replaced, Value);
+  const LeavesList = FOwnsObjects and not IsSameInstance<T>(Replaced, Value);
   if LeavesList then
   begin
     ReleaseOwned([Replaced]);

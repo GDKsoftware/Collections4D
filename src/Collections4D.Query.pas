@@ -5,9 +5,11 @@ interface
 uses
   System.SysUtils,
   System.Math,
+  System.Generics.Defaults,
   System.Generics.Collections,
   Collections4D.Exceptions,
-  Collections4D.Interfaces;
+  Collections4D.Interfaces,
+  Collections4D.PairComparer;
 
 type
   // Creates queries over arrays and generated values.
@@ -76,7 +78,8 @@ begin
     Pairs[Index].Value := Right.ElementAt(Index);
   end;
 
-  Result := TQuery<TPair<A, B>>.Create(Pairs);
+  const Comparer: IEqualityComparer<TPair<A, B>> = TPairComparer<A, B>.Create(nil);
+  Result := TQuery<TPair<A, B>>.Create(Pairs, Comparer);
 end;
 
 class procedure TQuery.GuardAmount(const Amount: Integer);

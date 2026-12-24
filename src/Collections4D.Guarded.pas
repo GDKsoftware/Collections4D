@@ -31,6 +31,11 @@ type
     // Frees the items when T is a class. Call it outside the lock.
     class procedure ReleaseItems(const Items: TArray<T>); static;
 
+    // For values of another type than the items, such as the values of a dictionary.
+    class procedure ReleaseInstances<U>(const Instances: TArray<U>); static;
+    // False for types other than classes, which are never owned.
+    class function IsSameInstance<U>(const Left: U; const Right: U): Boolean; static;
+
   public
     constructor Create;
     destructor Destroy; override;
@@ -50,16 +55,32 @@ implementation
 
 class procedure TGuardedCollection<T>.ReleaseItems(const Items: TArray<T>);
 begin
-  const HoldsObjects = (GetTypeKind(T) = tkClass);
+  ReleaseInstances<T>(Items);
+end;
+
+class procedure TGuardedCollection<T>.ReleaseInstances<U>(const Instances: TArray<U>);
+begin
+  const HoldsObjects = (GetTypeKind(U) = tkClass);
   if not HoldsObjects then
     Exit;
 
-  for var Element in Items do
+  for var Element in Instances do
   begin
-    const Value = TValue.From<T>(Element);
+    const Value = TValue.From<U>(Element);
     const Instance = Value.AsObject;
     Instance.Free;
   end;
+end;
+
+class function TGuardedCollection<T>.IsSameInstance<U>(const Left: U; const Right: U): Boolean;
+begin
+  const HoldsObjects = (GetTypeKind(U) = tkClass);
+  if not HoldsObjects then
+    Exit(False);
+
+  const LeftValue = TValue.From<U>(Left);
+  const RightValue = TValue.From<U>(Right);
+  Result := (LeftValue.AsObject = RightValue.AsObject);
 end;
 
 constructor TGuardedCollection<T>.Create;

@@ -1,0 +1,801 @@
+unit Collections4D.Dictionary.Tests;
+
+interface
+
+uses
+  System.SysUtils,
+  System.Generics.Defaults,
+  System.Generics.Collections,
+  DUnitX.TestFramework,
+  Collections4D.Exceptions,
+  Collections4D.Interfaces,
+  Collections4D.Query,
+  Collections4D.Factory,
+  Collections4D.TestThreads,
+  Collections4D.TestObjects;
+
+type
+  // The behavior that every dictionary shares; the descendants decide which dictionary is under test.
+  TDictionaryContractTests = class abstract
+  private
+    FDestroyedCount: Integer;
+
+    // A separate method, so no temporary reference of the caller keeps the object alive.
+    procedure AddProbe(const Dictionary: IDictionary<Integer, IInterface>; const Key: Integer; const OnDestroy: TProc);
+    procedure AddKeyProbe(const Dictionary: IDictionary<IInterface, Integer>; const OnDestroy: TProc);
+    // Blocks, and so fails, when the calling thread holds the lock of the dictionary.
+    function CreateLockProbe(const Count: TFunc<Integer>): TProc;
+
+  protected
+    function CreateNumbers: IDictionary<Integer, string>; virtual; abstract;
+    function CreateTexts: IDictionary<string, string>; virtual; abstract;
+    function CreateIgnoreCaseTexts: IDictionary<string, string>; virtual; abstract;
+    function CreateObjects: IDictionary<Integer, TTrackedObject>; virtual; abstract;
+    function CreateInterfaces: IDictionary<Integer, IInterface>; virtual; abstract;
+    function CreateCounters: IDictionary<Integer, Integer>; virtual; abstract;
+    // All keys count as the same key.
+    function CreateSingleKey: IDictionary<IInterface, Integer>; virtual; abstract;
+
+  public
+    [Setup]
+    procedure Setup;
+
+    [Test]
+    procedure Add_Entries_CanBeRead;
+    [Test]
+    procedure Add_DuplicateKey_RaisesDuplicateKey;
+    [Test]
+    procedure TryAdd_DuplicateKey_KeepsOldValue;
+    [Test]
+    procedure Add_DuplicateKeyOwned_LeavesValueWithCaller;
+    [Test]
+    procedure Items_UnknownKey_RaisesKeyNotFound;
+    [Test]
+    procedure Items_Assign_AddsAndReplaces;
+    [Test]
+    procedure TryGetValue_UnknownKey_ReturnsDefault;
+    [Test]
+    procedure Contains_PairWithBuiltString_FindsIt;
+    [Test]
+    procedure Keys_CaseInsensitiveComparer_FindsOtherCase;
+    [Test]
+    procedure KeysAndValues_ReturnContent;
+    [Test]
+    procedure Remove_Key_RemovesEntry;
+    [Test]
+    procedure Remove_OwnedValue_FreesIt;
+    [Test]
+    procedure TryExtract_OwnedValue_KeepsItAlive;
+    [Test]
+    procedure TryExtract_UnknownKey_ReturnsFalse;
+    [Test]
+    procedure AddOrSet_SameObject_DoesNotFree;
+    [Test]
+    procedure AddOrSet_OtherObject_FreesOld;
+    [Test]
+    procedure Clear_OwnedValues_FreesThem;
+    [Test]
+    procedure Destroy_OwnedValues_FreesThem;
+    [Test]
+    procedure NilValue_Owned_IsHandled;
+    [Test]
+    procedure GetOrAdd_AbsentKey_StoresFactoryResult;
+    [Test]
+    procedure GetOrAdd_StoredMeanwhile_FreesSurplus;
+    [Test]
+    procedure GetOrAdd_FactoryReturnsStored_DoesNotFree;
+    [Test]
+    procedure GetOrAdd_ManyThreads_OneStoredValue;
+    [Test]
+    procedure ValuesLeaving_AreReleasedOutsideLock;
+    [Test]
+    procedure KeyLeaving_IsReleasedOutsideLock;
+    [Test]
+    procedure AsReadOnly_LaterAdd_IsVisible;
+    [Test]
+    procedure AsReadOnly_Reading_DelegatesToDictionary;
+    [Test]
+    procedure ForIn_RemoveInsideLoop_IteratesSnapshot;
+    [Test]
+    procedure Mixed_ManyThreads_EndsExact;
+  end;
+
+  [TestFixture]
+  TDictionaryTests = class(TDictionaryContractTests)
+  protected
+    function CreateNumbers: IDictionary<Integer, string>; override;
+    function CreateTexts: IDictionary<string, string>; override;
+    function CreateIgnoreCaseTexts: IDictionary<string, string>; override;
+    function CreateObjects: IDictionary<Integer, TTrackedObject>; override;
+    function CreateInterfaces: IDictionary<Integer, IInterface>; override;
+    function CreateCounters: IDictionary<Integer, Integer>; override;
+    function CreateSingleKey: IDictionary<IInterface, Integer>; override;
+  end;
+
+  [TestFixture]
+  TToDictionaryTests = class
+  private
+    // A separate method: a comparer made next to a closure that captures it would keep itself alive.
+    function CreateAllEqualComparer: IEqualityComparer<Integer>;
+
+  public
+    [Test]
+    procedure ToDictionary_InChain_Works;
+    [Test]
+    procedure ToDictionary_DuplicateKey_RaisesDuplicateKey;
+    [Test]
+    procedure ToDictionary_Comparer_IsUsed;
+    [Test]
+    procedure ToDictionary_Objects_AreNotOwned;
+  end;
+
+implementation
+
+{ TDictionaryContractTests }
+
+procedure TDictionaryContractTests.Setup;
+begin
+  FDestroyedCount := 0;
+end;
+
+procedure TDictionaryContractTests.AddProbe(const Dictionary: IDictionary<Integer, IInterface>; const Key: Integer; const OnDestroy: TProc);
+begin
+  Dictionary.Add(Key, TTrackedObject.Create(@FDestroyedCount, OnDestroy));
+end;
+
+procedure TDictionaryContractTests.AddKeyProbe(const Dictionary: IDictionary<IInterface, Integer>; const OnDestroy: TProc);
+begin
+  Dictionary.Add(TTrackedObject.Create(@FDestroyedCount, OnDestroy), 1);
+end;
+
+function TDictionaryContractTests.CreateLockProbe(const Count: TFunc<Integer>): TProc;
+begin
+  Result :=
+    procedure
+    begin
+      TTestThreads.Run(1,
+        procedure(ThreadIndex: Integer)
+        begin
+          Count();
+        end);
+    end;
+end;
+
+procedure TDictionaryContractTests.Add_Entries_CanBeRead;
+begin
+  const Numbers = CreateNumbers;
+
+  Numbers.Add(1, 'one');
+  Numbers.Add(2, 'two');
+
+  Assert.AreEqual(2, Numbers.Count);
+  Assert.AreEqual('one', Numbers[1]);
+  Assert.IsTrue(Numbers.ContainsKey(2));
+  Assert.IsFalse(Numbers.ContainsKey(3));
+end;
+
+procedure TDictionaryContractTests.Add_DuplicateKey_RaisesDuplicateKey;
+begin
+  const Numbers = CreateNumbers;
+  Numbers.Add(1, 'one');
+
+  Assert.WillRaise(
+    procedure
+    begin
+      Numbers.Add(1, 'other');
+    end,
+    EDuplicateKey);
+  Assert.AreEqual('one', Numbers[1]);
+end;
+
+procedure TDictionaryContractTests.TryAdd_DuplicateKey_KeepsOldValue;
+begin
+  const Numbers = CreateNumbers;
+
+  Assert.IsTrue(Numbers.TryAdd(1, 'one'));
+  Assert.IsFalse(Numbers.TryAdd(1, 'other'));
+  Assert.AreEqual('one', Numbers[1]);
+end;
+
+procedure TDictionaryContractTests.Add_DuplicateKeyOwned_LeavesValueWithCaller;
+begin
+  const Objects = CreateObjects;
+  Objects.Add(1, TTrackedObject.Create(@FDestroyedCount));
+  const Refused = TTrackedObject.Create(@FDestroyedCount);
+  try
+    Assert.IsFalse(Objects.TryAdd(1, Refused));
+    Assert.WillRaise(
+      procedure
+      begin
+        Objects.Add(1, Refused);
+      end,
+      EDuplicateKey);
+    Assert.AreEqual(0, FDestroyedCount);
+  finally
+    Refused.Free;
+  end;
+end;
+
+procedure TDictionaryContractTests.Items_UnknownKey_RaisesKeyNotFound;
+begin
+  const Numbers = CreateNumbers;
+
+  Assert.WillRaise(
+    procedure
+    begin
+      Numbers[1];
+    end,
+    EKeyNotFound);
+end;
+
+procedure TDictionaryContractTests.Items_Assign_AddsAndReplaces;
+begin
+  const Numbers = CreateNumbers;
+
+  Numbers[1] := 'one';
+  Numbers[1] := 'uno';
+  Numbers.AddOrSet(2, 'two');
+
+  Assert.AreEqual(2, Numbers.Count);
+  Assert.AreEqual('uno', Numbers[1]);
+  Assert.AreEqual('two', Numbers[2]);
+end;
+
+procedure TDictionaryContractTests.TryGetValue_UnknownKey_ReturnsDefault;
+begin
+  const Numbers = CreateNumbers;
+  Numbers.Add(1, 'one');
+  var Value := 'before';
+
+  Assert.IsTrue(Numbers.TryGetValue(1, Value));
+  Assert.AreEqual('one', Value);
+  Assert.IsFalse(Numbers.TryGetValue(2, Value));
+  Assert.AreEqual('', Value);
+end;
+
+procedure TDictionaryContractTests.Contains_PairWithBuiltString_FindsIt;
+begin
+  const Texts = CreateTexts;
+  Texts.Add('ab', 'cd');
+  var Key := 'ab';
+  var Value := 'cd';
+  UniqueString(Key);
+  UniqueString(Value);
+
+  const Wanted = TPair<string, string>.Create(Key, Value);
+  const OtherValue = TPair<string, string>.Create(Key, 'ce');
+  const OtherKey = TPair<string, string>.Create('ac', Value);
+
+  Assert.IsTrue(Texts.Contains(Wanted));
+  Assert.IsTrue(Texts.Query.Contains(Wanted));
+  Assert.IsFalse(Texts.Contains(OtherValue));
+  Assert.IsFalse(Texts.Query.Contains(OtherValue));
+  Assert.IsFalse(Texts.Contains(OtherKey));
+  Assert.IsFalse(Texts.Query.Contains(OtherKey));
+end;
+
+procedure TDictionaryContractTests.Keys_CaseInsensitiveComparer_FindsOtherCase;
+begin
+  const Texts = CreateIgnoreCaseTexts;
+  Texts.Add('Alpha', 'one');
+
+  const Wanted = TPair<string, string>.Create('ALPHA', 'one');
+  const OtherValueCase = TPair<string, string>.Create('ALPHA', 'ONE');
+
+  Assert.IsTrue(Texts.ContainsKey('alpha'));
+  Assert.AreEqual('one', Texts['aLPHA']);
+  Assert.IsTrue(Texts.Contains(Wanted));
+  Assert.IsTrue(Texts.Query.Contains(Wanted));
+  Assert.IsFalse(Texts.Contains(OtherValueCase));
+  Assert.IsFalse(Texts.Query.Contains(OtherValueCase));
+  Assert.IsFalse(Texts.TryAdd('ALPHA', 'two'));
+end;
+
+procedure TDictionaryContractTests.KeysAndValues_ReturnContent;
+begin
+  const Numbers = CreateNumbers;
+  Numbers.Add(1, 'one');
+  Numbers.Add(2, 'two');
+
+  var KeySum := 0;
+  for var Key in Numbers.Keys do
+  begin
+    KeySum := KeySum + Key;
+  end;
+  const Texts = Numbers.Values;
+
+  Assert.AreEqual(3, KeySum);
+  Assert.AreEqual(2, Integer(Length(Texts)));
+  Assert.IsTrue(TQuery.From<string>(Texts).Contains('two'));
+end;
+
+procedure TDictionaryContractTests.Remove_Key_RemovesEntry;
+begin
+  const Numbers = CreateNumbers;
+  Numbers.Add(1, 'one');
+  Numbers.Add(2, 'two');
+
+  Assert.IsTrue(Numbers.Remove(1));
+  Assert.IsFalse(Numbers.Remove(1));
+  Assert.AreEqual(1, Numbers.Count);
+  Assert.AreEqual('two', Numbers[2]);
+end;
+
+procedure TDictionaryContractTests.Remove_OwnedValue_FreesIt;
+begin
+  const Objects = CreateObjects;
+  Objects.Add(1, TTrackedObject.Create(@FDestroyedCount));
+
+  Assert.IsTrue(Objects.Remove(1));
+
+  Assert.AreEqual(1, FDestroyedCount);
+end;
+
+procedure TDictionaryContractTests.TryExtract_OwnedValue_KeepsItAlive;
+begin
+  const Objects = CreateObjects;
+  const Element = TTrackedObject.Create(@FDestroyedCount);
+  Objects.Add(1, Element);
+
+  var Extracted: TTrackedObject;
+  Assert.IsTrue(Objects.TryExtract(1, Extracted));
+  try
+    Assert.IsTrue(Extracted = Element);
+    Assert.IsTrue(Objects.IsEmpty);
+    Assert.AreEqual(0, FDestroyedCount);
+  finally
+    Extracted.Free;
+  end;
+end;
+
+procedure TDictionaryContractTests.TryExtract_UnknownKey_ReturnsFalse;
+begin
+  const Numbers = CreateNumbers;
+  var Value := 'before';
+
+  Assert.IsFalse(Numbers.TryExtract(1, Value));
+  Assert.AreEqual('', Value);
+end;
+
+procedure TDictionaryContractTests.AddOrSet_SameObject_DoesNotFree;
+begin
+  const Objects = CreateObjects;
+  const Element = TTrackedObject.Create(@FDestroyedCount);
+  Objects.Add(1, Element);
+
+  Objects.AddOrSet(1, Element);
+  Objects[1] := Element;
+
+  Assert.AreEqual(0, FDestroyedCount);
+  Assert.IsTrue(Objects[1] = Element);
+end;
+
+procedure TDictionaryContractTests.AddOrSet_OtherObject_FreesOld;
+begin
+  const Objects = CreateObjects;
+  Objects.Add(1, TTrackedObject.Create(@FDestroyedCount));
+  const Replacement = TTrackedObject.Create(@FDestroyedCount);
+
+  Objects.AddOrSet(1, Replacement);
+
+  Assert.AreEqual(1, FDestroyedCount);
+  Assert.IsTrue(Objects[1] = Replacement);
+end;
+
+procedure TDictionaryContractTests.Clear_OwnedValues_FreesThem;
+begin
+  const Objects = CreateObjects;
+  Objects.Add(1, TTrackedObject.Create(@FDestroyedCount));
+  Objects.Add(2, TTrackedObject.Create(@FDestroyedCount));
+
+  Objects.Clear;
+
+  Assert.AreEqual(2, FDestroyedCount);
+  Assert.IsTrue(Objects.IsEmpty);
+  Objects.Add(1, TTrackedObject.Create(@FDestroyedCount));
+  Assert.AreEqual(1, Objects.Count);
+end;
+
+procedure TDictionaryContractTests.Destroy_OwnedValues_FreesThem;
+begin
+  var Objects := CreateObjects;
+  Objects.Add(1, TTrackedObject.Create(@FDestroyedCount));
+  Objects.Add(2, TTrackedObject.Create(@FDestroyedCount));
+
+  Objects := nil;
+
+  Assert.AreEqual(2, FDestroyedCount);
+end;
+
+procedure TDictionaryContractTests.NilValue_Owned_IsHandled;
+begin
+  const Objects = CreateObjects;
+  Objects.Add(1, nil);
+  Objects.Add(2, nil);
+  Objects.Add(3, nil);
+
+  Objects[1] := nil;
+  Assert.IsTrue(Objects.Remove(1));
+  Assert.IsFalse(Objects.Remove(4));
+  Objects[2] := TTrackedObject.Create(@FDestroyedCount);
+  Objects.Clear;
+
+  Assert.AreEqual(1, FDestroyedCount);
+end;
+
+procedure TDictionaryContractTests.GetOrAdd_AbsentKey_StoresFactoryResult;
+begin
+  const Numbers = CreateNumbers;
+  var Calls := 0;
+  const CreateText: TFunc<Integer, string> =
+    function(Key: Integer): string
+    begin
+      Inc(Calls);
+      Result := Format('number %d', [Key]);
+    end;
+
+  Assert.AreEqual('number 7', Numbers.GetOrAdd(7, CreateText));
+  Assert.AreEqual('number 7', Numbers.GetOrAdd(7, CreateText));
+  Assert.AreEqual(1, Calls);
+  Assert.AreEqual(1, Numbers.Count);
+end;
+
+procedure TDictionaryContractTests.GetOrAdd_StoredMeanwhile_FreesSurplus;
+begin
+  const Objects = CreateObjects;
+  const Winner = TTrackedObject.Create(@FDestroyedCount);
+
+  // The factory stores a value itself, which is what another thread could do at that moment.
+  const Stored = Objects.GetOrAdd(1,
+    function(Key: Integer): TTrackedObject
+    begin
+      Objects.Add(Key, Winner);
+      Result := TTrackedObject.Create(@FDestroyedCount);
+    end);
+
+  Assert.IsTrue(Stored = Winner);
+  Assert.AreEqual(1, FDestroyedCount);
+end;
+
+procedure TDictionaryContractTests.GetOrAdd_FactoryReturnsStored_DoesNotFree;
+begin
+  const Objects = CreateObjects;
+  const Element = TTrackedObject.Create(@FDestroyedCount);
+
+  const Stored = Objects.GetOrAdd(1,
+    function(Key: Integer): TTrackedObject
+    begin
+      Objects.Add(Key, Element);
+      Result := Element;
+    end);
+
+  Assert.IsTrue(Stored = Element);
+  Assert.AreEqual(0, FDestroyedCount);
+end;
+
+procedure TDictionaryContractTests.GetOrAdd_ManyThreads_OneStoredValue;
+const
+  ThreadCount = 8;
+  KeyCount = 100;
+begin
+  const Objects = CreateObjects;
+  var Destroyed := 0;
+  var Created := 0;
+  var Seen: TArray<TArray<TTrackedObject>>;
+  SetLength(Seen, ThreadCount, KeyCount);
+
+  // Surplus objects are freed by several threads at once, so each object counts itself separately.
+  var DestroyedPerThread: TArray<Integer>;
+  SetLength(DestroyedPerThread, ThreadCount);
+
+  TTestThreads.Run(ThreadCount,
+    procedure(ThreadIndex: Integer)
+    begin
+      for var Key := 0 to KeyCount - 1 do
+      begin
+        Seen[ThreadIndex][Key] := Objects.GetOrAdd(Key,
+          function(Unused: Integer): TTrackedObject
+          begin
+            AtomicIncrement(Created);
+            Result := TTrackedObject.Create(@DestroyedPerThread[ThreadIndex]);
+          end);
+      end;
+    end);
+
+  for var Count in DestroyedPerThread do
+  begin
+    Destroyed := Destroyed + Count;
+  end;
+  Assert.AreEqual(KeyCount, Objects.Count);
+  Assert.AreEqual(KeyCount, Created - Destroyed);
+  for var ThreadIndex: Integer := 1 to ThreadCount - 1 do
+  begin
+    for var Key := 0 to KeyCount - 1 do
+    begin
+      Assert.IsTrue(Seen[0][Key] = Seen[ThreadIndex][Key]);
+    end;
+  end;
+
+  // The remaining objects count into the local array, so they must be gone before it is.
+  Objects.Clear;
+end;
+
+procedure TDictionaryContractTests.ValuesLeaving_AreReleasedOutsideLock;
+begin
+  const Interfaces = CreateInterfaces;
+  const Probe = CreateLockProbe(
+    function: Integer
+    begin
+      Result := Interfaces.Count;
+    end);
+  for var Key := 1 to 4 do
+  begin
+    AddProbe(Interfaces, Key, Probe);
+  end;
+
+  Interfaces.Remove(1);
+  Interfaces[2] := nil;
+  Interfaces.AddOrSet(3, nil);
+  Interfaces.Clear;
+
+  Assert.AreEqual(4, FDestroyedCount);
+end;
+
+procedure TDictionaryContractTests.KeyLeaving_IsReleasedOutsideLock;
+begin
+  const Single = CreateSingleKey;
+  const Probe = CreateLockProbe(
+    function: Integer
+    begin
+      Result := Single.Count;
+    end);
+  const OtherKey: IInterface = TInterfacedObject.Create;
+
+  AddKeyProbe(Single, Probe);
+  Single.Remove(OtherKey);
+  Assert.AreEqual(1, FDestroyedCount);
+
+  AddKeyProbe(Single, Probe);
+  Single.Clear;
+  Assert.AreEqual(2, FDestroyedCount);
+end;
+
+procedure TDictionaryContractTests.AsReadOnly_LaterAdd_IsVisible;
+begin
+  const Numbers = CreateNumbers;
+  const View = Numbers.AsReadOnly;
+
+  Numbers.Add(1, 'one');
+
+  Assert.AreEqual(1, View.Count);
+  Assert.AreEqual('one', View[1]);
+end;
+
+procedure TDictionaryContractTests.AsReadOnly_Reading_DelegatesToDictionary;
+begin
+  var Numbers := CreateNumbers;
+  Numbers.Add(1, 'one');
+  const View = Numbers.AsReadOnly;
+  const Wanted = TPair<Integer, string>.Create(1, 'one');
+  Numbers := nil;
+
+  var Value: string;
+  Assert.IsFalse(View.IsEmpty);
+  Assert.IsTrue(View.ContainsKey(1));
+  Assert.IsTrue(View.TryGetValue(1, Value));
+  Assert.AreEqual('one', Value);
+  Assert.IsTrue(View.Contains(Wanted));
+  Assert.AreEqual(1, View.Keys[0]);
+  Assert.AreEqual('one', View.Values[0]);
+  Assert.AreEqual(1, Integer(Length(View.ToArray)));
+  Assert.AreEqual(1, View.Query.First.Key);
+  for var Pair in View do
+  begin
+    Assert.AreEqual('one', Pair.Value);
+  end;
+end;
+
+procedure TDictionaryContractTests.ForIn_RemoveInsideLoop_IteratesSnapshot;
+begin
+  const Numbers = CreateNumbers;
+  Numbers.Add(1, 'one');
+  Numbers.Add(2, 'two');
+
+  var Visits := 0;
+  for var Pair in Numbers do
+  begin
+    Numbers.Remove(Pair.Key);
+    Inc(Visits);
+  end;
+
+  Assert.AreEqual(2, Visits);
+  Assert.IsTrue(Numbers.IsEmpty);
+end;
+
+procedure TDictionaryContractTests.Mixed_ManyThreads_EndsExact;
+const
+  WriterCount = 4;
+  ReaderCount = 4;
+  KeysPerWriter = 5000;
+  KeyCount = WriterCount * KeysPerWriter;
+begin
+  const Counters = CreateCounters;
+  var FinishedWriters := 0;
+
+  TTestThreads.Run(WriterCount + ReaderCount,
+    procedure(ThreadIndex: Integer)
+    begin
+      const IsWriter = (ThreadIndex < WriterCount);
+      if IsWriter then
+      begin
+        for var Number := 0 to KeysPerWriter - 1 do
+        begin
+          const Key = ThreadIndex * KeysPerWriter + Number;
+          Counters.Add(Key, Key);
+        end;
+        AtomicIncrement(FinishedWriters);
+      end
+      else
+      begin
+        var Probe := 0;
+        repeat
+          var Value: Integer;
+          const IsWrong = Counters.TryGetValue(Probe, Value) and (Value <> Probe);
+          if IsWrong then
+            raise EKeyNotFound.CreateFmt('Unexpected value %d', [Value]);
+
+          Probe := (Probe + 1) mod KeyCount;
+          Counters.ContainsKey(Probe);
+          const IsSnapshotTurn = (Probe mod 1000 = 0);
+          if IsSnapshotTurn then
+          begin
+            Counters.ToArray;
+          end;
+        until AtomicCmpExchange(FinishedWriters, 0, 0) = WriterCount;
+      end;
+    end);
+
+  Assert.AreEqual(KeyCount, Counters.Count);
+end;
+
+{ TDictionaryTests }
+
+function TDictionaryTests.CreateNumbers: IDictionary<Integer, string>;
+begin
+  Result := TCollections.NewDictionary<Integer, string>;
+end;
+
+function TDictionaryTests.CreateTexts: IDictionary<string, string>;
+begin
+  Result := TCollections.NewDictionary<string, string>;
+end;
+
+function TDictionaryTests.CreateIgnoreCaseTexts: IDictionary<string, string>;
+begin
+  const IgnoreCase = TEqualityComparer<string>.Construct(
+    function(const Left, Right: string): Boolean
+    begin
+      Result := SameText(Left, Right);
+    end,
+    function(const Value: string): Integer
+    begin
+      Result := Length(Value);
+    end);
+  Result := TCollections.NewDictionary<string, string>(IgnoreCase);
+end;
+
+function TDictionaryTests.CreateObjects: IDictionary<Integer, TTrackedObject>;
+begin
+  Result := TCollections.NewObjectDictionary<Integer, TTrackedObject>;
+end;
+
+function TDictionaryTests.CreateInterfaces: IDictionary<Integer, IInterface>;
+begin
+  Result := TCollections.NewDictionary<Integer, IInterface>;
+end;
+
+function TDictionaryTests.CreateCounters: IDictionary<Integer, Integer>;
+begin
+  Result := TCollections.NewDictionary<Integer, Integer>;
+end;
+
+function TDictionaryTests.CreateSingleKey: IDictionary<IInterface, Integer>;
+begin
+  const AllEqual = TEqualityComparer<IInterface>.Construct(
+    function(const Left, Right: IInterface): Boolean
+    begin
+      Result := True;
+    end,
+    function(const Value: IInterface): Integer
+    begin
+      Result := 0;
+    end);
+  Result := TCollections.NewDictionary<IInterface, Integer>(AllEqual);
+end;
+
+{ TToDictionaryTests }
+
+function TToDictionaryTests.CreateAllEqualComparer: IEqualityComparer<Integer>;
+begin
+  Result := TEqualityComparer<Integer>.Construct(
+    function(const Left, Right: Integer): Boolean
+    begin
+      Result := True;
+    end,
+    function(const Value: Integer): Integer
+    begin
+      Result := 0;
+    end);
+end;
+
+procedure TToDictionaryTests.ToDictionary_InChain_Works;
+begin
+  const Texts = TQuery.Range(1, 5)
+    .Where(
+      function(Number: Integer): Boolean
+      begin
+        Result := (Number > 2);
+      end)
+    .ToDictionary<string>(
+      function(Number: Integer): string
+      begin
+        Result := IntToStr(Number);
+      end);
+
+  Assert.AreEqual(3, Texts.Count);
+  Assert.AreEqual(4, Texts['4']);
+end;
+
+procedure TToDictionaryTests.ToDictionary_DuplicateKey_RaisesDuplicateKey;
+begin
+  Assert.WillRaise(
+    procedure
+    begin
+      TQuery.Range(1, 3).ToDictionary<Integer>(
+        function(Number: Integer): Integer
+        begin
+          Result := Number mod 2;
+        end);
+    end,
+    EDuplicateKey);
+end;
+
+procedure TToDictionaryTests.ToDictionary_Comparer_IsUsed;
+begin
+  const AllEqual = CreateAllEqualComparer;
+  const Query = TQuery.Range(1, 2);
+
+  Assert.WillRaise(
+    procedure
+    begin
+      Query.ToDictionary<Integer>(
+        function(Number: Integer): Integer
+        begin
+          Result := Number;
+        end,
+        AllEqual);
+    end,
+    EDuplicateKey);
+end;
+
+procedure TToDictionaryTests.ToDictionary_Objects_AreNotOwned;
+begin
+  var DestroyedCount := 0;
+  const Element = TTrackedObject.Create(@DestroyedCount);
+  try
+    var Lookup := TQuery.From<TTrackedObject>([Element]).ToDictionary<Integer>(
+      function(Item: TTrackedObject): Integer
+      begin
+        Result := 1;
+      end);
+    Lookup.Remove(1);
+    Lookup.Add(1, Element);
+    Lookup := nil;
+
+    Assert.AreEqual(0, DestroyedCount);
+  finally
+    Element.Free;
+  end;
+end;
+
+end.

@@ -15,6 +15,9 @@ uses
   Collections4D.Stack in '..\src\Collections4D.Stack.pas',
   Collections4D.List in '..\src\Collections4D.List.pas',
   Collections4D.ReadOnly in '..\src\Collections4D.ReadOnly.pas',
+  Collections4D.PairComparer in '..\src\Collections4D.PairComparer.pas',
+  Collections4D.Dictionary in '..\src\Collections4D.Dictionary.pas',
+  Collections4D.SortedDictionary in '..\src\Collections4D.SortedDictionary.pas',
   Collections4D.Factory in '..\src\Collections4D.Factory.pas',
   Collections4D.TestThreads in 'Collections4D.TestThreads.pas',
   Collections4D.Guarded.Tests in 'Collections4D.Guarded.Tests.pas',
@@ -24,7 +27,10 @@ uses
   Collections4D.TestObjects in 'Collections4D.TestObjects.pas',
   Collections4D.List.Tests in 'Collections4D.List.Tests.pas',
   Collections4D.SortedList in '..\src\Collections4D.SortedList.pas',
-  Collections4D.SortedList.Tests in 'Collections4D.SortedList.Tests.pas';
+  Collections4D.SortedList.Tests in 'Collections4D.SortedList.Tests.pas',
+  Collections4D.PairComparer.Tests in 'Collections4D.PairComparer.Tests.pas',
+  Collections4D.Dictionary.Tests in 'Collections4D.Dictionary.Tests.pas',
+  Collections4D.SortedDictionary.Tests in 'Collections4D.SortedDictionary.Tests.pas';
 
 begin
   TMemoryCheck.Install;

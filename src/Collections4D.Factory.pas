@@ -7,6 +7,8 @@ uses
   Collections4D.Interfaces,
   Collections4D.List,
   Collections4D.SortedList,
+  Collections4D.Dictionary,
+  Collections4D.SortedDictionary,
   Collections4D.Queue,
   Collections4D.Stack;
 
@@ -21,6 +23,14 @@ type
     // A nil comparer means TComparer<T>.Default.
     class function NewSortedList<T>(const Comparer: IComparer<T> = nil): ISortedList<T>; static;
     class function NewSortedObjectList<T: class>(const Comparer: IComparer<T>; const OwnsObjects: Boolean = True): ISortedList<T>; static;
+
+    // A nil comparer means TEqualityComparer<K>.Default. The object variant owns the values.
+    class function NewDictionary<K, V>(const Comparer: IEqualityComparer<K> = nil): IDictionary<K, V>; static;
+    class function NewObjectDictionary<K; V: class>(const Comparer: IEqualityComparer<K> = nil): IDictionary<K, V>; static;
+
+    // Ordered by key; a nil comparer means TComparer<K>.Default. The object variant owns the values.
+    class function NewSortedDictionary<K, V>(const Comparer: IComparer<K> = nil): IDictionary<K, V>; static;
+    class function NewSortedObjectDictionary<K; V: class>(const Comparer: IComparer<K> = nil): IDictionary<K, V>; static;
 
     class function NewQueue<T>: IQueue<T>; static;
     class function NewStack<T>: IStack<T>; static;
@@ -48,6 +58,26 @@ end;
 class function TCollections.NewSortedObjectList<T>(const Comparer: IComparer<T>; const OwnsObjects: Boolean): ISortedList<T>;
 begin
   Result := TGuardedSortedList<T>.Create(OwnsObjects, Comparer);
+end;
+
+class function TCollections.NewDictionary<K, V>(const Comparer: IEqualityComparer<K>): IDictionary<K, V>;
+begin
+  Result := TGuardedDictionary<K, V>.Create(False, Comparer);
+end;
+
+class function TCollections.NewObjectDictionary<K, V>(const Comparer: IEqualityComparer<K>): IDictionary<K, V>;
+begin
+  Result := TGuardedDictionary<K, V>.Create(True, Comparer);
+end;
+
+class function TCollections.NewSortedDictionary<K, V>(const Comparer: IComparer<K>): IDictionary<K, V>;
+begin
+  Result := TGuardedSortedDictionary<K, V>.Create(False, Comparer);
+end;
+
+class function TCollections.NewSortedObjectDictionary<K, V>(const Comparer: IComparer<K>): IDictionary<K, V>;
+begin
+  Result := TGuardedSortedDictionary<K, V>.Create(True, Comparer);
 end;
 
 class function TCollections.NewQueue<T>: IQueue<T>;
