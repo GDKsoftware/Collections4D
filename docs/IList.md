@@ -57,7 +57,9 @@ This writes `Alice`, `Bob` and `Carol`.
 | `Insert` | Puts an item at a position; the items after it move up. | `Names.Insert(0, 'Dave');` |
 | `Remove` | Removes the first item with this value. Returns False when there is none. | `const IsRemoved = Names.Remove('Bob');` |
 | `Delete` | Removes the item at a position. | `Names.Delete(0);` |
+| `RemoveAll` | Removes all items for which your function returns True, and returns how many. | `Names.RemoveAll(function(Name: string): Boolean begin Result := Name.IsEmpty; end);` |
 | `Extract` | Removes the first item with this value and returns it. The list does not free it. Raises `EKeyNotFound` when there is none. | `const Name = Names.Extract('Bob');` |
+| `ExtractAll` | Removes all items in one step and returns them. The list does not free them. | `const Taken = Names.ExtractAll;` |
 | `Clear` | Removes all items. | `Names.Clear;` |
 | `Contains` | True when the value is in the list. | `const HasBob = Names.Contains('Bob');` |
 | `IndexOf` | The position of the first item with this value, or -1 when there is none. | `const Position = Names.IndexOf('Bob');` |

@@ -3,6 +3,7 @@ unit Collections4D.UniqueSet;
 interface
 
 uses
+  System.SysUtils,
   System.Generics.Defaults,
   System.Generics.Collections,
   Collections4D.Interfaces,
@@ -25,6 +26,7 @@ type
 
   protected
     function Snapshot: TArray<T>; override;
+    function DetachAll: TArray<T>; override;
     function ItemCount: Integer; override;
     function EqualityComparer: IEqualityComparer<T>; override;
 
@@ -37,6 +39,7 @@ type
 
     function Add(const Value: T): Boolean;
     function Remove(const Value: T): Boolean;
+    function RemoveAll(const Predicate: TPredicate<T>): Integer;
     procedure Clear;
 
     procedure UnionWith(const Other: IReadOnlyCollection<T>);
@@ -51,6 +54,7 @@ type
 implementation
 
 uses
+  Collections4D.IdentityComparer,
   Collections4D.ReadOnly;
 
 { TInterfacedSet<T> }
@@ -108,20 +112,36 @@ begin
   end;
 end;
 
-procedure TInterfacedSet<T>.Clear;
+// The set may have changed since Unwanted was read; a value that was replaced by an equal one stays.
+function TInterfacedSet<T>.RemoveAll(const Predicate: TPredicate<T>): Integer;
 begin
-  const Replacement = TDictionary<T, T>.Create(FComparer);
+  const Items = Query;
+  const Unwanted = Items.Where(Predicate);
+  const Identity: IEqualityComparer<T> = TIdentityComparer<T>.Create;
 
-  var Discarded: TDictionary<T, T>;
+  Result := 0;
+  // Declared outside the lock, so no element is released before the lock is left.
+  var Stored: T;
   Lock;
   try
-    Discarded := FItems;
-    FItems    := Replacement;
+    for var Element in Unwanted do
+    begin
+      const IsUnchanged = FItems.TryGetValue(Element, Stored) and Identity.Equals(Stored, Element);
+      if IsUnchanged then
+      begin
+        FItems.Remove(Element);
+        Inc(Result);
+      end;
+    end;
   finally
     Unlock;
   end;
+end;
 
-  Discarded.Free;
+procedure TInterfacedSet<T>.Clear;
+begin
+  // The local keeps the elements alive until the lock is left.
+  const Discarded = ExtractAll;
 end;
 
 procedure TInterfacedSet<T>.UnionWith(const Other: IReadOnlyCollection<T>);
@@ -223,6 +243,12 @@ end;
 function TInterfacedSet<T>.Snapshot: TArray<T>;
 begin
   Result := FItems.Values.ToArray;
+end;
+
+function TInterfacedSet<T>.DetachAll: TArray<T>;
+begin
+  Result := Snapshot;
+  FItems.Clear;
 end;
 
 function TInterfacedSet<T>.ItemCount: Integer;

@@ -53,6 +53,9 @@ This writes `555-0101` and `555-0102`.
 | `Add` | Adds a value to a key. | `Phones.Add('Bob', '555-0104');` |
 | `Remove` | Removes the first equal value of a key. Returns False when there is none. | `const IsRemoved = Phones.Remove('Alice', '555-0101');` |
 | `RemoveKey` | Removes a key with all its values. Returns False when the key is missing. | `const IsRemoved = Phones.RemoveKey('Alice');` |
+| `Extract` | Removes the first equal value of a key and returns it. The map does not free it. Raises `EKeyNotFound` when there is none. | `const Number = Phones.Extract('Alice', '555-0101');` |
+| `ExtractKey` | Removes a key and returns its values. The map does not free them. The array is empty when the key is missing. | `const Numbers = Phones.ExtractKey('Alice');` |
+| `ExtractAll` | Removes all pairs in one step and returns them. The map does not free the values. | `const Pairs = Phones.ExtractAll;` |
 | `ContainsKey` | True when the key has at least one value. | `const HasBob = Phones.ContainsKey('Bob');` |
 | `Contains` | True when this pair of key and value exists. `TPair` is in `System.Generics.Collections`. | `const HasPair = Phones.Contains(TPair<string, string>.Create('Bob', '555-0103'));` |
 | `Keys` | Returns a copy of all keys. | `const Names = Phones.Keys;` |

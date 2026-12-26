@@ -1,6 +1,6 @@
 # IQueue\<T\>
 
-`IQueue<T>` works like a line of people in a shop: the item that you add first also leaves first. You add items at the back and take them from the front. Several threads can use the same queue at the same time, so one thread can add work while another thread does it. A queue does not own objects, so you free them yourself.
+`IQueue<T>` works like a line of people in a shop: the item that you add first also leaves first. You add items at the back and take them from the front. Several threads can use the same queue at the same time, so one thread can add work while another thread does it. A queue made with `NewObjectQueue` owns the objects inside: it frees them when you call `Clear` or when the queue itself goes away. An object that you take out is yours to free.
 
 ## File reference
 
@@ -55,6 +55,7 @@ This writes `print` and `send`.
 | `TryDequeue` | Removes the first item and gives it to you. Returns False when the queue is empty. | `var Job: string; if Jobs.TryDequeue(Job) then Writeln(Job);` |
 | `Peek` | Returns the first item but does not remove it. Raises `EEmptyCollection` when the queue is empty. | `const NextJob = Jobs.Peek;` |
 | `TryPeek` | Gives you the first item but does not remove it. Returns False when the queue is empty. | `var Job: string; if Jobs.TryPeek(Job) then Writeln(Job);` |
+| `ExtractAll` | Removes all items in one step and returns them, in the order in which they would leave. | `const Taken = Jobs.ExtractAll;` |
 | `Clear` | Removes all items. | `Jobs.Clear;` |
 | `Contains` | True when the value is in the queue. | `const HasPrint = Jobs.Contains('print');` |
 | `Query` | Starts a query on a copy of the items. The first item is the one that leaves first. | `const FirstTwo = Jobs.Query.Take(2).ToArray;` |

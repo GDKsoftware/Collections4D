@@ -70,6 +70,10 @@ type
     procedure AsReadOnly_LaterAdd_IsVisible;
     [Test]
     procedure Add_ManyThreads_StaysSorted;
+    [Test]
+    procedure RemoveAll_Matches_StaysSorted;
+    [Test]
+    procedure ExtractAll_Items_AreSorted;
   end;
 
   [TestFixture]
@@ -352,6 +356,35 @@ begin
     const FailureMessage = Format('Position %d', [Index]);
     Assert.AreEqual(Index, Items[Index], FailureMessage);
   end;
+end;
+
+procedure TSortedListTests.RemoveAll_Matches_StaysSorted;
+begin
+  const Numbers = TCollections.NewSortedList<Integer>;
+  Numbers.AddRange([5, 2, 8, 2, 9]);
+
+  const RemovedCount = Numbers.RemoveAll(
+    function(Number: Integer): Boolean
+    begin
+      Result := (Number = 8);
+    end);
+  Numbers.Add(6);
+
+  Assert.AreEqual(1, RemovedCount);
+  Assert.AreEqual(3, Numbers.IndexOf(6));
+  Assert.AreEqual(5, Numbers.Count);
+end;
+
+procedure TSortedListTests.ExtractAll_Items_AreSorted;
+begin
+  const Numbers = TCollections.NewSortedList<Integer>;
+  Numbers.AddRange([3, 1, 2]);
+
+  const Extracted = Numbers.ExtractAll;
+
+  Assert.IsTrue(Numbers.IsEmpty);
+  Assert.AreEqual(1, Extracted[0]);
+  Assert.AreEqual(3, Extracted[2]);
 end;
 
 { TSortedListOwnershipTests }

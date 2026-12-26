@@ -3,6 +3,7 @@ unit Collections4D.List;
 interface
 
 uses
+  System.SysUtils,
   System.Generics.Defaults,
   System.Generics.Collections,
   Collections4D.Interfaces,
@@ -23,6 +24,11 @@ type
     // Called inside the lock.
     procedure GuardIndex(const Index: Integer);
 
+    // Removes every item once for each time that it occurs in Unwanted, and returns the removed items.
+    function DetachUnwanted(const Unwanted: TArray<T>): TArray<T>;
+    // How many times each value still has to be removed.
+    function CreateQuota(const Unwanted: TArray<T>): TDictionary<T, Integer>;
+
   protected
     // All three are called inside the lock.
     function TryFindIndex(const Value: T; out Index: Integer): Boolean; virtual;
@@ -33,6 +39,7 @@ type
     procedure ReleaseOwned(const Items: TArray<T>);
 
     function Snapshot: TArray<T>; override;
+    function DetachAll: TArray<T>; override;
     function ItemCount: Integer; override;
     function EqualityComparer: IEqualityComparer<T>; override;
 
@@ -48,6 +55,7 @@ type
 
     function Remove(const Value: T): Boolean;
     procedure Delete(const Index: Integer);
+    function RemoveAll(const Predicate: TPredicate<T>): Integer;
     function Extract(const Value: T): T;
     procedure Clear;
 
@@ -71,6 +79,7 @@ implementation
 
 uses
   Collections4D.Exceptions,
+  Collections4D.IdentityComparer,
   Collections4D.ReadOnly;
 
 { TBaseIndexedList<T> }
@@ -162,6 +171,81 @@ begin
   ReleaseOwned([Removed]);
 end;
 
+function TBaseIndexedList<T>.RemoveAll(const Predicate: TPredicate<T>): Integer;
+begin
+  const Items = Query;
+  const Matches = Items.Where(Predicate);
+  if Matches.IsEmpty then
+    Exit(0);
+
+  const Unwanted = Matches.ToArray;
+  const Removed = DetachUnwanted(Unwanted);
+  ReleaseOwned(Removed);
+  Result := Integer(Length(Removed));
+end;
+
+// The list may have changed since Unwanted was read, so the items are looked up again.
+function TBaseIndexedList<T>.DetachUnwanted(const Unwanted: TArray<T>): TArray<T>;
+begin
+  // Holds the removed items until the lock is left.
+  var Removed: TArray<T>;
+  SetLength(Removed, Length(Unwanted));
+  var RemovedCount := 0;
+
+  const Quota = CreateQuota(Unwanted);
+  try
+    Lock;
+    try
+      var KeptCount := 0;
+      for var Position := 0 to Integer(FItems.Count) - 1 do
+      begin
+        const Item = FItems[Position];
+        var Remaining: Integer;
+        const IsUnwanted = Quota.TryGetValue(Item, Remaining) and (Remaining > 0);
+        if IsUnwanted then
+        begin
+          Quota[Item] := Remaining - 1;
+          Removed[RemovedCount] := Item;
+          Inc(RemovedCount);
+        end
+        else
+        begin
+          FItems[KeptCount] := Item;
+          Inc(KeptCount);
+        end;
+      end;
+      FItems.Count := KeptCount;
+    finally
+      Unlock;
+    end;
+  finally
+    Quota.Free;
+  end;
+
+  SetLength(Removed, RemovedCount);
+  Result := Removed;
+end;
+
+function TBaseIndexedList<T>.CreateQuota(const Unwanted: TArray<T>): TDictionary<T, Integer>;
+begin
+  const Identity: IEqualityComparer<T> = TIdentityComparer<T>.Create;
+  Result := TDictionary<T, Integer>.Create(Identity);
+  try
+    for var Item in Unwanted do
+    begin
+      var Amount: Integer;
+      if not Result.TryGetValue(Item, Amount) then
+      begin
+        Amount := 0;
+      end;
+      Result.AddOrSetValue(Item, Amount + 1);
+    end;
+  except
+    Result.Free;
+    raise;
+  end;
+end;
+
 function TBaseIndexedList<T>.Extract(const Value: T): T;
 begin
   // Assigning Result releases what the variable of the caller held, so that happens outside the lock.
@@ -188,19 +272,8 @@ end;
 
 procedure TBaseIndexedList<T>.Clear;
 begin
-  const Replacement = TList<T>.Create;
-
-  var Discarded: TList<T>;
-  Lock;
-  try
-    Discarded := FItems;
-    FItems    := Replacement;
-  finally
-    Unlock;
-  end;
-
-  ReleaseOwned(Discarded.ToArray);
-  Discarded.Free;
+  const Discarded = ExtractAll;
+  ReleaseOwned(Discarded);
 end;
 
 function TBaseIndexedList<T>.AsReadOnly: IReadOnlyList<T>;
@@ -211,6 +284,12 @@ end;
 function TBaseIndexedList<T>.Snapshot: TArray<T>;
 begin
   Result := FItems.ToArray;
+end;
+
+function TBaseIndexedList<T>.DetachAll: TArray<T>;
+begin
+  Result := Snapshot;
+  FItems.Clear;
 end;
 
 function TBaseIndexedList<T>.ItemCount: Integer;

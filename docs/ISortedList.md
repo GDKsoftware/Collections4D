@@ -56,7 +56,9 @@ This writes `10`, `20` and `30`.
 | `AddRange` | Adds several items, each in the right place. | `Scores.AddRange([15, 25]);` |
 | `Remove` | Removes the first item with this value. Returns False when there is none. | `const IsRemoved = Scores.Remove(20);` |
 | `Delete` | Removes the item at a position. | `Scores.Delete(0);` |
+| `RemoveAll` | Removes all items for which your function returns True, and returns how many. | `Scores.RemoveAll(function(Score: Integer): Boolean begin Result := (Score < 10); end);` |
 | `Extract` | Removes the first item with this value and returns it. The list does not free it. Raises `EKeyNotFound` when there is none. | `const Score = Scores.Extract(20);` |
+| `ExtractAll` | Removes all items in one step and returns them. The list does not free them. | `const Taken = Scores.ExtractAll;` |
 | `Clear` | Removes all items. | `Scores.Clear;` |
 | `Contains` | True when the value is in the list. | `const HasTwenty = Scores.Contains(20);` |
 | `IndexOf` | The position of the first item with this value, or -1 when there is none. | `const Position = Scores.IndexOf(20);` |

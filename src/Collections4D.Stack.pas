@@ -11,13 +11,18 @@ type
   TInterfacedStack<T> = class(TBaseCollection<T>, IStack<T>)
   private
     FItems: TStack<T>;
+    FOwnsObjects: Boolean;
+
+    procedure ReleaseOwned(const Items: TArray<T>);
 
   protected
     function Snapshot: TArray<T>; override;
+    function DetachAll: TArray<T>; override;
     function ItemCount: Integer; override;
 
   public
-    constructor Create;
+    // Only objects can be owned.
+    constructor Create(const OwnsObjects: Boolean);
     destructor Destroy; override;
 
     procedure Push(const Value: T);
@@ -38,14 +43,16 @@ uses
 
 { TInterfacedStack<T> }
 
-constructor TInterfacedStack<T>.Create;
+constructor TInterfacedStack<T>.Create(const OwnsObjects: Boolean);
 begin
   inherited Create;
-  FItems := TStack<T>.Create;
+  FItems       := TStack<T>.Create;
+  FOwnsObjects := OwnsObjects;
 end;
 
 destructor TInterfacedStack<T>.Destroy;
 begin
+  ReleaseOwned(FItems.ToArray);
   FItems.Free;
   inherited Destroy;
 end;
@@ -108,21 +115,18 @@ begin
   end;
 end;
 
-// The items are released outside the lock: releasing an interface can run code of the caller.
 procedure TInterfacedStack<T>.Clear;
 begin
-  const Replacement = TStack<T>.Create;
+  const Discarded = ExtractAll;
+  ReleaseOwned(Discarded);
+end;
 
-  var Discarded: TStack<T>;
-  Lock;
-  try
-    Discarded := FItems;
-    FItems    := Replacement;
-  finally
-    Unlock;
+procedure TInterfacedStack<T>.ReleaseOwned(const Items: TArray<T>);
+begin
+  if FOwnsObjects then
+  begin
+    ReleaseItems(Items);
   end;
-
-  Discarded.Free;
 end;
 
 // The RTL stack enumerates from bottom to top.
@@ -136,6 +140,12 @@ begin
     Result[Index] := Element;
     Dec(Index);
   end;
+end;
+
+function TInterfacedStack<T>.DetachAll: TArray<T>;
+begin
+  Result := Snapshot;
+  FItems.Clear;
 end;
 
 function TInterfacedStack<T>.ItemCount: Integer;

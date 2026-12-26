@@ -1,6 +1,6 @@
 # IStack\<T\>
 
-`IStack<T>` works like a pile of plates: the item that you add last leaves first. You put items on the top and take them from the top. This is useful for things like undo steps. Several threads can use the same stack at the same time. A stack does not own objects, so you free them yourself.
+`IStack<T>` works like a pile of plates: the item that you add last leaves first. You put items on the top and take them from the top. This is useful for things like undo steps. Several threads can use the same stack at the same time. A stack made with `NewObjectStack` owns the objects inside: it frees them when you call `Clear` or when the stack itself goes away. An object that you take out is yours to free.
 
 ## File reference
 
@@ -55,6 +55,7 @@ This writes `Undo delete` and `Undo type`.
 | `TryPop` | Removes the top item and gives it to you. Returns False when the stack is empty. | `var Step: string; if Steps.TryPop(Step) then Writeln(Step);` |
 | `Peek` | Returns the top item but does not remove it. Raises `EEmptyCollection` when the stack is empty. | `const LastStep = Steps.Peek;` |
 | `TryPeek` | Gives you the top item but does not remove it. Returns False when the stack is empty. | `var Step: string; if Steps.TryPeek(Step) then Writeln(Step);` |
+| `ExtractAll` | Removes all items in one step and returns them, in the order in which they would leave. | `const Taken = Steps.ExtractAll;` |
 | `Clear` | Removes all items. | `Steps.Clear;` |
 | `Contains` | True when the value is in the stack. | `const HasType = Steps.Contains('type');` |
 | `Query` | Starts a query on a copy of the items. The first item is the top. | `const LastTwo = Steps.Query.Take(2).ToArray;` |

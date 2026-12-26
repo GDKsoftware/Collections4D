@@ -52,6 +52,8 @@ In the examples below, `Others` is another set or list of strings.
 |---|---|---|
 | `Add` | Adds a value. Returns False when it was already there. | `const IsNew = Colors.Add('green');` |
 | `Remove` | Removes a value. Returns False when it is missing. | `const IsRemoved = Colors.Remove('red');` |
+| `RemoveAll` | Removes all values for which your function returns True, and returns how many. | `Colors.RemoveAll(function(Color: string): Boolean begin Result := Color.StartsWith('dark'); end);` |
+| `ExtractAll` | Removes all values in one step and returns them. | `const Taken = Colors.ExtractAll;` |
 | `Clear` | Removes all values. | `Colors.Clear;` |
 | `Contains` | True when the value is in the set. | `const HasRed = Colors.Contains('red');` |
 | `UnionWith` | Adds all values of the other collection. | `Colors.UnionWith(Others);` |

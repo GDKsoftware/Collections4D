@@ -43,11 +43,35 @@ type
     procedure Clear_RemovesAllItems;
     [Test]
     procedure TryDequeue_ManyThreads_EachItemOnce;
+    [Test]
+    procedure ExtractAll_Items_InReadingOrder;
+  end;
+
+  [TestFixture]
+  [Category('Collections4D.Queue')]
+  TQueueOwnershipTests = class
+  private
+    FDestroyedCount: Integer;
+
+  public
+    [Setup]
+    procedure Setup;
+    [Test]
+    procedure Dequeue_OwnedObject_HandsItOver;
+    [Test]
+    procedure Clear_OwnedObjects_FreesThem;
+    [Test]
+    procedure Destroy_OwnedObjects_FreesThem;
+    [Test]
+    procedure ExtractAll_OwnedObjects_HandsThemOver;
+    [Test]
+    procedure Clear_NotOwning_KeepsObjectsAlive;
   end;
 
 implementation
 
 uses
+  Collections4D.TestObjects,
   System.SysUtils,
   System.Classes,
   Collections4D.Exceptions,
@@ -236,6 +260,80 @@ begin
     const FailureMessage = Format('Value %d', [Index]);
     Assert.AreEqual(1, Seen[Index], FailureMessage);
   end;
+end;
+
+procedure TQueueTests.ExtractAll_Items_InReadingOrder;
+begin
+  EnqueueNumbers;
+
+  const Extracted = FQueue.ExtractAll;
+
+  Assert.IsTrue(FQueue.IsEmpty);
+  Assert.AreEqual<NativeInt>(3, Length(Extracted));
+  Assert.AreEqual(1, Extracted[0]);
+  Assert.AreEqual(3, Extracted[2]);
+end;
+
+{ TQueueOwnershipTests }
+
+procedure TQueueOwnershipTests.Setup;
+begin
+  FDestroyedCount := 0;
+end;
+
+procedure TQueueOwnershipTests.Dequeue_OwnedObject_HandsItOver;
+begin
+  const Objects = TCollections.NewObjectQueue<TTrackedObject>;
+  Objects.Enqueue(TTrackedObject.Create(@FDestroyedCount));
+
+  const Taken = Objects.Dequeue;
+
+  Assert.AreEqual(0, FDestroyedCount);
+  Taken.Free;
+end;
+
+procedure TQueueOwnershipTests.Clear_OwnedObjects_FreesThem;
+begin
+  const Objects = TCollections.NewObjectQueue<TTrackedObject>;
+  Objects.Enqueue(TTrackedObject.Create(@FDestroyedCount));
+  Objects.Enqueue(TTrackedObject.Create(@FDestroyedCount));
+
+  Objects.Clear;
+
+  Assert.AreEqual(2, FDestroyedCount);
+end;
+
+procedure TQueueOwnershipTests.Destroy_OwnedObjects_FreesThem;
+begin
+  var Objects := TCollections.NewObjectQueue<TTrackedObject>;
+  Objects.Enqueue(TTrackedObject.Create(@FDestroyedCount));
+
+  Objects := nil;
+
+  Assert.AreEqual(1, FDestroyedCount);
+end;
+
+procedure TQueueOwnershipTests.ExtractAll_OwnedObjects_HandsThemOver;
+begin
+  const Objects = TCollections.NewObjectQueue<TTrackedObject>;
+  Objects.Enqueue(TTrackedObject.Create(@FDestroyedCount));
+
+  const Extracted = Objects.ExtractAll;
+
+  Assert.AreEqual(0, FDestroyedCount);
+  Extracted[0].Free;
+end;
+
+procedure TQueueOwnershipTests.Clear_NotOwning_KeepsObjectsAlive;
+begin
+  const Objects = TCollections.NewQueue<TTrackedObject>;
+  const Element = TTrackedObject.Create(@FDestroyedCount);
+  Objects.Enqueue(Element);
+
+  Objects.Clear;
+
+  Assert.AreEqual(0, FDestroyedCount);
+  Element.Free;
 end;
 
 end.

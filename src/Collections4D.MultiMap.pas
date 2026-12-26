@@ -41,12 +41,15 @@ type
     function TryFindValue(const Bucket: TBucket; const Value: V; out Index: Integer): Boolean;
     procedure DetachBucket(const Bucket: TBucket);
 
-    // Called outside the lock; the bucket is no longer part of the map.
-    procedure ReleaseBucket(const Bucket: TBucket);
+    // Both remove without freeing the values.
+    function TryDetachValue(const Key: K; const Value: V; out Detached: V): Boolean;
+    function TryDetachKey(const Key: K; out Values: TArray<V>): Boolean;
+
     procedure ReleaseOwned(const Values: TArray<V>);
 
   protected
     function Snapshot: TArray<TPair<K, V>>; override;
+    function DetachAll: TArray<TPair<K, V>>; override;
     function ItemCount: Integer; override;
     function EqualityComparer: IEqualityComparer<TPair<K, V>>; override;
 
@@ -63,12 +66,15 @@ type
     procedure Add(const Key: K; const Value: V);
     function Remove(const Key: K; const Value: V): Boolean;
     function RemoveKey(const Key: K): Boolean;
+    function Extract(const Key: K; const Value: V): V;
+    function ExtractKey(const Key: K): TArray<V>;
     procedure Clear;
   end;
 
 implementation
 
 uses
+  Collections4D.Exceptions,
   Collections4D.PairComparer;
 
 { TInterfacedMultiMap<K, V>.TBucket }
@@ -165,8 +171,45 @@ end;
 
 function TInterfacedMultiMap<K, V>.Remove(const Key: K; const Value: V): Boolean;
 begin
-  // Declared outside the lock, so nothing is released before the lock is left.
   var Removed: V;
+  Result := TryDetachValue(Key, Value, Removed);
+  if Result then
+  begin
+    ReleaseOwned([Removed]);
+  end;
+end;
+
+function TInterfacedMultiMap<K, V>.RemoveKey(const Key: K): Boolean;
+begin
+  var Removed: TArray<V>;
+  Result := TryDetachKey(Key, Removed);
+  ReleaseOwned(Removed);
+end;
+
+function TInterfacedMultiMap<K, V>.Extract(const Key: K; const Value: V): V;
+begin
+  if not TryDetachValue(Key, Value, Result) then
+    raise EKeyNotFound.Create(ItemNotFoundMessage);
+end;
+
+function TInterfacedMultiMap<K, V>.ExtractKey(const Key: K): TArray<V>;
+begin
+  TryDetachKey(Key, Result);
+end;
+
+procedure TInterfacedMultiMap<K, V>.Clear;
+begin
+  const Discarded = ExtractAll;
+  for var Pair in Discarded do
+  begin
+    ReleaseOwned([Pair.Value]);
+  end;
+end;
+
+function TInterfacedMultiMap<K, V>.TryDetachValue(const Key: K; const Value: V; out Detached: V): Boolean;
+begin
+  // Declared outside the lock, so nothing is released before the lock is left.
+  var Removed := Default(V);
   var Emptied: TBucket := nil;
   Lock;
   try
@@ -190,15 +233,14 @@ begin
     Unlock;
   end;
 
-  if Result then
-  begin
-    ReleaseOwned([Removed]);
-  end;
+  Detached := Removed;
   Emptied.Free;
 end;
 
-function TInterfacedMultiMap<K, V>.RemoveKey(const Key: K): Boolean;
+function TInterfacedMultiMap<K, V>.TryDetachKey(const Key: K; out Values: TArray<V>): Boolean;
 begin
+  Values := nil;
+
   var Bucket: TBucket;
   Lock;
   try
@@ -214,29 +256,9 @@ begin
 
   if Result then
   begin
-    ReleaseBucket(Bucket);
+    Values := Bucket.Values.ToArray;
+    Bucket.Free;
   end;
-end;
-
-procedure TInterfacedMultiMap<K, V>.Clear;
-begin
-  const Replacement = TDictionary<K, TBucket>.Create(FKeyComparer);
-
-  var Discarded: TDictionary<K, TBucket>;
-  Lock;
-  try
-    Discarded  := FBuckets;
-    FBuckets   := Replacement;
-    FPairCount := 0;
-  finally
-    Unlock;
-  end;
-
-  for var Bucket in Discarded.Values do
-  begin
-    ReleaseBucket(Bucket);
-  end;
-  Discarded.Free;
 end;
 
 function TInterfacedMultiMap<K, V>.Snapshot: TArray<TPair<K, V>>;
@@ -252,6 +274,18 @@ begin
       Inc(Position);
     end;
   end;
+end;
+
+// The result refers to every key and value, so freeing the buckets releases nothing.
+function TInterfacedMultiMap<K, V>.DetachAll: TArray<TPair<K, V>>;
+begin
+  Result := Snapshot;
+  for var Bucket in FBuckets.Values do
+  begin
+    Bucket.Free;
+  end;
+  FBuckets.Clear;
+  FPairCount := 0;
 end;
 
 function TInterfacedMultiMap<K, V>.ItemCount: Integer;
@@ -300,13 +334,6 @@ end;
 procedure TInterfacedMultiMap<K, V>.DetachBucket(const Bucket: TBucket);
 begin
   FBuckets.Remove(Bucket.Key);
-end;
-
-procedure TInterfacedMultiMap<K, V>.ReleaseBucket(const Bucket: TBucket);
-begin
-  const Values = Bucket.Values.ToArray;
-  ReleaseOwned(Values);
-  Bucket.Free;
 end;
 
 procedure TInterfacedMultiMap<K, V>.ReleaseOwned(const Values: TArray<V>);

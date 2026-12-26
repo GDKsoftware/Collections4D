@@ -24,6 +24,7 @@ type
     procedure StoreNew(const Key: K; const Value: V); override;
     procedure StoreExisting(const Key: K; const Value: V); override;
     function TryDetach(const Key: K; out Pair: TPair<K, V>): Boolean; override;
+    function DetachUnchanged(const Pairs: TArray<TPair<K, V>>): TArray<TPair<K, V>>; override;
     function DetachAll: TArray<TPair<K, V>>; override;
 
     function Snapshot: TArray<TPair<K, V>>; override;
@@ -100,6 +101,39 @@ begin
   begin
     Pair := Default(TPair<K, V>);
   end;
+end;
+
+// Pairs is in key order, just as the items, so one pass is enough; removing them one by one would take quadratic time.
+function TInterfacedSortedDictionary<K, V>.DetachUnchanged(const Pairs: TArray<TPair<K, V>>): TArray<TPair<K, V>>;
+begin
+  SetLength(Result, Length(Pairs));
+  var DetachedCount := 0;
+  var KeptCount := 0;
+  var Candidate := 0;
+  for var Item in FItems do
+  begin
+    while (Candidate < Length(Pairs)) and (FOrder.Compare(Pairs[Candidate].Key, Item.Key) < 0) do
+    begin
+      Inc(Candidate);
+    end;
+
+    const IsUnchanged = ((Candidate < Length(Pairs)) and
+                         (FOrder.Compare(Pairs[Candidate].Key, Item.Key) = 0) and
+                         FIdentity.Equals(Item.Value, Pairs[Candidate].Value));
+    if IsUnchanged then
+    begin
+      Result[DetachedCount] := Item;
+      Inc(DetachedCount);
+    end
+    else
+    begin
+      FItems[KeptCount] := Item;
+      Inc(KeptCount);
+    end;
+  end;
+
+  SetLength(FItems, KeptCount);
+  SetLength(Result, DetachedCount);
 end;
 
 function TInterfacedSortedDictionary<K, V>.DetachAll: TArray<TPair<K, V>>;
