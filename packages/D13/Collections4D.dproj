@@ -1,0 +1,144 @@
+<Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+    <PropertyGroup>
+        <ProjectGuid>{5C2E8A14-7D39-4B06-A1F5-3E9D60C4B872}</ProjectGuid>
+        <MainSource>Collections4D.dpk</MainSource>
+        <Base>True</Base>
+        <Config Condition="'$(Config)'==''">Release</Config>
+        <FrameworkType>None</FrameworkType>
+        <Platform Condition="'$(Platform)'==''">Win64</Platform>
+        <ProjectVersion>20.3</ProjectVersion>
+        <TargetedPlatforms>1048579</TargetedPlatforms>
+        <AppType>Package</AppType>
+    </PropertyGroup>
+    <PropertyGroup Condition="'$(Config)'=='Base' or '$(Base)'!=''">
+        <Base>true</Base>
+    </PropertyGroup>
+    <PropertyGroup Condition="('$(Platform)'=='Win32' and '$(Base)'=='true') or '$(Base_Win32)'!=''">
+        <Base_Win32>true</Base_Win32>
+        <CfgParent>Base</CfgParent>
+        <Base>true</Base>
+    </PropertyGroup>
+    <PropertyGroup Condition="('$(Platform)'=='Win64' and '$(Base)'=='true') or '$(Base_Win64)'!=''">
+        <Base_Win64>true</Base_Win64>
+        <CfgParent>Base</CfgParent>
+        <Base>true</Base>
+    </PropertyGroup>
+    <PropertyGroup Condition="('$(Platform)'=='Linux64' and '$(Base)'=='true') or '$(Base_Linux64)'!=''">
+        <Base_Linux64>true</Base_Linux64>
+        <CfgParent>Base</CfgParent>
+        <Base>true</Base>
+    </PropertyGroup>
+    <PropertyGroup Condition="'$(Config)'=='Debug' or '$(Cfg_1)'!=''">
+        <Cfg_1>true</Cfg_1>
+        <CfgParent>Base</CfgParent>
+        <Base>true</Base>
+    </PropertyGroup>
+    <PropertyGroup Condition="'$(Config)'=='Release' or '$(Cfg_2)'!=''">
+        <Cfg_2>true</Cfg_2>
+        <CfgParent>Base</CfgParent>
+        <Base>true</Base>
+    </PropertyGroup>
+    <PropertyGroup Condition="'$(Base)'!=''">
+        <DCC_DcuOutput>..\..\Bin\$(Platform)\$(Config)</DCC_DcuOutput>
+        <DCC_ObjOutput>..\..\Bin\$(Platform)\$(Config)</DCC_ObjOutput>
+        <DCC_HppOutput>..\..\Bin\$(Platform)\$(Config)</DCC_HppOutput>
+        <DCC_BpiOutput>..\..\Bin\$(Platform)\$(Config)</DCC_BpiOutput>
+        <DCC_DcpOutput>..\..\Bin\$(Platform)\$(Config)</DCC_DcpOutput>
+        <DCC_BplOutput>..\..\Bin\$(Platform)\$(Config)</DCC_BplOutput>
+        <DCC_Namespace>System;$(DCC_Namespace)</DCC_Namespace>
+        <DCC_Description>Collections4D</DCC_Description>
+        <SanitizedProjectName>Collections4D</SanitizedProjectName>
+        <DllSuffix>$(Auto)</DllSuffix>
+        <GenDll>true</GenDll>
+        <GenPackage>true</GenPackage>
+        <RuntimeOnlyPackage>true</RuntimeOnlyPackage>
+        <DCC_Hints>true</DCC_Hints>
+        <DCC_Warnings>true</DCC_Warnings>
+    </PropertyGroup>
+    <PropertyGroup Condition="'$(Base_Win32)'!=''">
+        <DCC_Namespace>Winapi;System.Win;$(DCC_Namespace)</DCC_Namespace>
+    </PropertyGroup>
+    <PropertyGroup Condition="'$(Base_Win64)'!=''">
+        <DCC_Namespace>Winapi;System.Win;$(DCC_Namespace)</DCC_Namespace>
+    </PropertyGroup>
+    <PropertyGroup Condition="'$(Base_Linux64)'!=''">
+        <DCC_AdditionalSwitches>-NB..\..\Bin\$(Platform)\$(Config) $(DCC_AdditionalSwitches)</DCC_AdditionalSwitches>
+    </PropertyGroup>
+    <PropertyGroup Condition="'$(Cfg_1)'!=''">
+        <DCC_Define>DEBUG;$(DCC_Define)</DCC_Define>
+        <DCC_DebugInformation>2</DCC_DebugInformation>
+        <DCC_Optimize>false</DCC_Optimize>
+        <DCC_GenerateStackFrames>true</DCC_GenerateStackFrames>
+        <DCC_AssertionsAtRuntime>true</DCC_AssertionsAtRuntime>
+        <DCC_RangeChecking>true</DCC_RangeChecking>
+        <DCC_IntegerOverflowCheck>true</DCC_IntegerOverflowCheck>
+    </PropertyGroup>
+    <PropertyGroup Condition="'$(Cfg_2)'!=''">
+        <DCC_Define>RELEASE;$(DCC_Define)</DCC_Define>
+        <DCC_Optimize>true</DCC_Optimize>
+        <DCC_AssertionsAtRuntime>false</DCC_AssertionsAtRuntime>
+        <DCC_LocalDebugSymbols>false</DCC_LocalDebugSymbols>
+        <DCC_SymbolReferenceInfo>0</DCC_SymbolReferenceInfo>
+        <DCC_DebugInformation>0</DCC_DebugInformation>
+    </PropertyGroup>
+    <ItemGroup>
+        <DelphiCompile Include="$(MainSource)">
+            <MainSource>MainSource</MainSource>
+        </DelphiCompile>
+        <DCCReference Include="rtl.dcp"/>
+        <DCCReference Include="..\..\src\Collections4D.Exceptions.pas"/>
+        <DCCReference Include="..\..\src\Collections4D.Enumerator.pas"/>
+        <DCCReference Include="..\..\src\Collections4D.Interfaces.pas"/>
+        <DCCReference Include="..\..\src\Collections4D.Query.pas"/>
+        <DCCReference Include="..\..\src\Collections4D.Query.Factory.pas"/>
+        <DCCReference Include="..\..\src\Collections4D.Guarded.pas"/>
+        <DCCReference Include="..\..\src\Collections4D.Queue.pas"/>
+        <DCCReference Include="..\..\src\Collections4D.Stack.pas"/>
+        <DCCReference Include="..\..\src\Collections4D.PairComparer.pas"/>
+        <DCCReference Include="..\..\src\Collections4D.Dictionary.pas"/>
+        <DCCReference Include="..\..\src\Collections4D.SortedDictionary.pas"/>
+        <DCCReference Include="..\..\src\Collections4D.List.pas"/>
+        <DCCReference Include="..\..\src\Collections4D.ReadOnly.pas"/>
+        <DCCReference Include="..\..\src\Collections4D.SortedList.pas"/>
+        <DCCReference Include="..\..\src\Collections4D.UniqueSet.pas"/>
+        <DCCReference Include="..\..\src\Collections4D.MultiMap.pas"/>
+        <DCCReference Include="..\..\src\Collections4D.Factory.pas"/>
+        <DCCReference Include="..\..\src\Collections4D.Container.Exceptions.pas"/>
+        <DCCReference Include="..\..\src\Collections4D.Container.Interfaces.pas"/>
+        <DCCReference Include="..\..\src\Collections4D.Container.Identity.pas"/>
+        <DCCReference Include="..\..\src\Collections4D.Container.Registration.pas"/>
+        <DCCReference Include="..\..\src\Collections4D.Container.Validation.pas"/>
+        <DCCReference Include="..\..\src\Collections4D.Container.Resolution.pas"/>
+        <DCCReference Include="..\..\src\Collections4D.Container.pas"/>
+        <BuildConfiguration Include="Base">
+            <Key>Base</Key>
+        </BuildConfiguration>
+        <BuildConfiguration Include="Debug">
+            <Key>Cfg_1</Key>
+            <CfgParent>Base</CfgParent>
+        </BuildConfiguration>
+        <BuildConfiguration Include="Release">
+            <Key>Cfg_2</Key>
+            <CfgParent>Base</CfgParent>
+        </BuildConfiguration>
+    </ItemGroup>
+    <ProjectExtensions>
+        <Borland.Personality>Delphi.Personality.12</Borland.Personality>
+        <Borland.ProjectType>Package</Borland.ProjectType>
+        <BorlandProject>
+            <Delphi.Personality>
+                <Source>
+                    <Source Name="MainSource">Collections4D.dpk</Source>
+                </Source>
+            </Delphi.Personality>
+            <Platforms>
+                <Platform value="Win32">True</Platform>
+                <Platform value="Win64">True</Platform>
+                <Platform value="Linux64">True</Platform>
+            </Platforms>
+        </BorlandProject>
+        <ProjectFileVersion>12</ProjectFileVersion>
+    </ProjectExtensions>
+    <Import Project="$(BDS)\Bin\CodeGear.Delphi.Targets" Condition="Exists('$(BDS)\Bin\CodeGear.Delphi.Targets')"/>
+    <Import Project="$(APPDATA)\Embarcadero\$(BDSAPPDATABASEDIR)\$(PRODUCTVERSION)\UserTools.proj" Condition="Exists('$(APPDATA)\Embarcadero\$(BDSAPPDATABASEDIR)\$(PRODUCTVERSION)\UserTools.proj')"/>
+</Project>

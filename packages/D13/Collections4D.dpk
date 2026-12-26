@@ -1,0 +1,39 @@
+package Collections4D;
+
+{$ALIGN 8}
+{$MINENUMSIZE 1}
+{$DESCRIPTION 'Collections4D'}
+{$LIBSUFFIX AUTO}
+{$RUNONLY}
+{$IMPLICITBUILD OFF}
+
+requires
+  rtl;
+
+contains
+  Collections4D.Exceptions in '..\..\src\Collections4D.Exceptions.pas',
+  Collections4D.Enumerator in '..\..\src\Collections4D.Enumerator.pas',
+  Collections4D.Interfaces in '..\..\src\Collections4D.Interfaces.pas',
+  Collections4D.Query in '..\..\src\Collections4D.Query.pas',
+  Collections4D.Query.Factory in '..\..\src\Collections4D.Query.Factory.pas',
+  Collections4D.Guarded in '..\..\src\Collections4D.Guarded.pas',
+  Collections4D.Queue in '..\..\src\Collections4D.Queue.pas',
+  Collections4D.Stack in '..\..\src\Collections4D.Stack.pas',
+  Collections4D.PairComparer in '..\..\src\Collections4D.PairComparer.pas',
+  Collections4D.Dictionary in '..\..\src\Collections4D.Dictionary.pas',
+  Collections4D.SortedDictionary in '..\..\src\Collections4D.SortedDictionary.pas',
+  Collections4D.List in '..\..\src\Collections4D.List.pas',
+  Collections4D.ReadOnly in '..\..\src\Collections4D.ReadOnly.pas',
+  Collections4D.SortedList in '..\..\src\Collections4D.SortedList.pas',
+  Collections4D.UniqueSet in '..\..\src\Collections4D.UniqueSet.pas',
+  Collections4D.MultiMap in '..\..\src\Collections4D.MultiMap.pas',
+  Collections4D.Factory in '..\..\src\Collections4D.Factory.pas',
+  Collections4D.Container.Exceptions in '..\..\src\Collections4D.Container.Exceptions.pas',
+  Collections4D.Container.Interfaces in '..\..\src\Collections4D.Container.Interfaces.pas',
+  Collections4D.Container.Identity in '..\..\src\Collections4D.Container.Identity.pas',
+  Collections4D.Container.Registration in '..\..\src\Collections4D.Container.Registration.pas',
+  Collections4D.Container.Validation in '..\..\src\Collections4D.Container.Validation.pas',
+  Collections4D.Container.Resolution in '..\..\src\Collections4D.Container.Resolution.pas',
+  Collections4D.Container in '..\..\src\Collections4D.Container.pas';
+
+end.
