@@ -116,6 +116,8 @@ Every property and method, with an example:
 
 Every collection has `Query`, which returns a `TQuery<T>` over a copy of the items. Every step runs immediately and returns a new query. `TQuery.ToDictionary` raises `EDuplicateKey` for a duplicate key, and its dictionary does not own the items.
 
+Every property and method, with an example: [`TQuery<T>`](docs/TQuery.md).
+
 ```delphi
 program QueryExample;
 
