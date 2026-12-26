@@ -1,0 +1,60 @@
+# IDictionary\<K, V\>
+
+`IDictionary<K, V>` stores values that you find again with a key. Every key occurs only once. A dictionary made with `NewDictionary` has no fixed order; one made with `NewSortedDictionary` is sorted by key. Several threads can use the same dictionary at the same time. A dictionary made with `NewObjectDictionary` or `NewSortedObjectDictionary` also owns its values: it frees a value when you remove or replace it.
+
+## Example
+
+```delphi
+program DictionaryExample;
+
+{$APPTYPE CONSOLE}
+
+uses
+  Collections4D.Interfaces,
+  Collections4D.Factory;
+
+begin
+  const Ages = TCollections.NewSortedDictionary<string, Integer>;
+  Ages.Add('Bob', 41);
+  Ages.Add('Alice', 35);
+  Ages['Bob'] := 42;
+
+  for var Pair in Ages do
+  begin
+    Writeln(Pair.Key, ' is ', Pair.Value);
+  end;
+end.
+```
+
+This writes `Alice is 35` and `Bob is 42`.
+
+## Properties
+
+| Name | Purpose | Example |
+|---|---|---|
+| `Count` | The number of keys. | `Writeln(Ages.Count);` |
+| `IsEmpty` | True when the dictionary has no keys. | `if Ages.IsEmpty then Exit;` |
+| `Items[Key]` | Reads the value of a key, or raises `EKeyNotFound`. Writing adds the key or replaces its value. You can leave out the word `Items`. | `Ages['Bob'] := 42;` |
+
+## Methods
+
+| Name | Purpose | Example |
+|---|---|---|
+| `Add` | Adds a key with its value. Raises `EDuplicateKey` when the key exists. | `Ages.Add('Carol', 28);` |
+| `TryAdd` | Adds a key with its value. Returns False when the key exists, and changes nothing. | `const IsAdded = Ages.TryAdd('Carol', 28);` |
+| `AddOrSet` | Adds the key, or replaces its value. | `Ages.AddOrSet('Bob', 42);` |
+| `GetOrAdd` | Returns the value of a key. When the key is missing, your function makes the value first. | `const Age = Ages.GetOrAdd('Carol', function(Name: string): Integer begin Result := 28; end);` |
+| `TryGetValue` | Reads the value of a key. Returns False when the key is missing. | `var Age: Integer; if Ages.TryGetValue('Bob', Age) then Writeln(Age);` |
+| `ContainsKey` | True when the key exists. | `const HasBob = Ages.ContainsKey('Bob');` |
+| `Contains` | True when this pair of key and value exists. `TPair` is in `System.Generics.Collections`. | `const HasPair = Ages.Contains(TPair<string, Integer>.Create('Bob', 41));` |
+| `Keys` | Returns a copy of all keys. | `const Names = Ages.Keys;` |
+| `Values` | Returns a copy of all values. | `const AllAges = Ages.Values;` |
+| `Remove` | Removes a key and its value. Returns False when the key is missing. | `const IsRemoved = Ages.Remove('Bob');` |
+| `TryExtract` | Removes a key and gives you its value. The dictionary does not free it. Returns False when the key is missing. | `var Age: Integer; if Ages.TryExtract('Bob', Age) then Writeln(Age);` |
+| `Clear` | Removes all keys and values. | `Ages.Clear;` |
+| `Query` | Starts a query on a copy of the pairs. | `const FirstPair = Ages.Query.First;` |
+| `ToArray` | Returns a copy of the pairs as an array. | `const Pairs = Ages.ToArray;` |
+| `AsReadOnly` | Returns a view that follows the dictionary but cannot change it. | `const View = Ages.AsReadOnly;` |
+| `for..in` | Goes through a copy of the pairs, so you can change the dictionary inside the loop. | `for var Pair in Ages do Writeln(Pair.Key);` |
+
+When several threads ask `GetOrAdd` for the same missing key, your function can run more than once. All threads get the value that was stored first.

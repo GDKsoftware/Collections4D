@@ -105,6 +105,12 @@ end.
 Every property and method, with an example:
 
 - [`IList<T>`](docs/IList.md)
+- [`ISortedList<T>`](docs/ISortedList.md)
+- [`IDictionary<K, V>`](docs/IDictionary.md)
+- [`IMultiMap<K, V>`](docs/IMultiMap.md)
+- [`ISet<T>`](docs/ISet.md)
+- [`IQueue<T>`](docs/IQueue.md)
+- [`IStack<T>`](docs/IStack.md)
 
 ## Query
 
@@ -168,6 +174,8 @@ end.
 ## Container
 
 `Link` registers on a `TContainerBuilder` what delivers an interface: a class or a factory. Call `Build` once and resolve from the `TContainer`.
+
+Every method, with an example: [Container](docs/Container.md).
 
 ```delphi
 program ContainerExample;
