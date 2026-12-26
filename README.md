@@ -4,7 +4,7 @@ Thread-safe interfaced collections, a query record and a dependency container fo
 
 - Collections: list, sorted list, dictionary, sorted dictionary, set, multimap, queue and stack. They are used through interfaces and released by reference counting.
 - Query: filtering, ordering and element selection on a copy of the items.
-- Container: transient, singleton and scoped services with constructor injection, validated when it is built.
+- Dependency container: transient, singleton and scoped services with constructor injection, validated when it is built.
 
 Tested with Delphi 13 on Win32, Win64 and Linux64. Other Delphi versions have not been tested.
 
@@ -21,7 +21,7 @@ git submodule add https://github.com/GDKsoftware/Collections4D.git libs/Collecti
 | Collections | `Collections4D.Interfaces`, `Collections4D.Factory` |
 | `TQuery.From`, `Range`, `Repeated`, `Zip`, `ToDictionary` | `Collections4D.Query.Factory` |
 | Code that names `TQuery<T>` | `Collections4D.Query` |
-| Container | `Collections4D.Container` |
+| Dependency container | `Collections4D.Container` |
 | Exception classes of the collections | `Collections4D.Exceptions` |
 | Exception classes of the container | `Collections4D.Container.Exceptions` |
 
@@ -173,11 +173,11 @@ begin
 end.
 ```
 
-## Container
+## Dependency container
 
 `Link` registers on a `TContainerBuilder` what delivers an interface: a class or a factory. Call `Build` once and resolve from the `TContainer`.
 
-Every method, with an example: [Container](docs/Container.md).
+Every method, with an example: [Dependency container](docs/Container.md).
 
 ```delphi
 program ContainerExample;
