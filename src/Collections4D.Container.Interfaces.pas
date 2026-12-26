@@ -7,13 +7,13 @@ uses
   System.Rtti;
 
 type
-  IResolver = interface;
-  IRegistration = interface;
+  IResolver         = interface;
+  IRegistration     = interface;
   IContainerBuilder = interface;
   IConstructionPlan = interface;
-  IContainerModel = interface;
-  IContainerScope = interface;
-  IContainer = interface;
+  IContainerModel   = interface;
+  IContainerScope   = interface;
+  IContainer        = interface;
 
   {$SCOPEDENUMS ON}
   TLifetime = (Transient, Singleton, Scoped);

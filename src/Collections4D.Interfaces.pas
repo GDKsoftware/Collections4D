@@ -10,16 +10,16 @@ uses
   Collections4D.Enumerator;
 
 type
-  IReadOnlyCollection<T> = interface;
-  IReadOnlyList<T> = interface;
-  IList<T> = interface;
-  ISortedList<T> = interface;
+  IReadOnlyCollection<T>    = interface;
+  IReadOnlyList<T>          = interface;
+  IList<T>                  = interface;
+  ISortedList<T>            = interface;
   IReadOnlyDictionary<K, V> = interface;
-  IDictionary<K, V> = interface;
-  IQueue<T> = interface;
-  IStack<T> = interface;
-  ISet<T> = interface;
-  IMultiMap<K, V> = interface;
+  IDictionary<K, V>         = interface;
+  IQueue<T>                 = interface;
+  IStack<T>                 = interface;
+  ISet<T>                   = interface;
+  IMultiMap<K, V>           = interface;
 
   // Reading a collection; iterating and querying work on a snapshot taken at that moment.
   // The collection interfaces have no GUID: all instantiations of a generic interface would share it.
