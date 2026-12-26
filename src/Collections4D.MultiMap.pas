@@ -11,7 +11,7 @@ uses
 type
   // Hashed by key; every key holds its values in the order in which they were added.
   // Values are freed and managed keys and values released outside the lock: that can run code of the caller.
-  TGuardedMultiMap<K, V> = class(TBaseCollection<TPair<K, V>>, IReadOnlyCollection<TPair<K, V>>, IMultiMap<K, V>)
+  TInterfacedMultiMap<K, V> = class(TBaseCollection<TPair<K, V>>, IReadOnlyCollection<TPair<K, V>>, IMultiMap<K, V>)
   private type
     // Holds the key too, because the RTL dictionary cannot hand out the key it stored.
     TBucket = class
@@ -71,24 +71,24 @@ implementation
 uses
   Collections4D.PairComparer;
 
-{ TGuardedMultiMap<K, V>.TBucket }
+{ TInterfacedMultiMap<K, V>.TBucket }
 
-constructor TGuardedMultiMap<K, V>.TBucket.Create(const Key: K);
+constructor TInterfacedMultiMap<K, V>.TBucket.Create(const Key: K);
 begin
   inherited Create;
   FKey    := Key;
   FValues := TList<V>.Create;
 end;
 
-destructor TGuardedMultiMap<K, V>.TBucket.Destroy;
+destructor TInterfacedMultiMap<K, V>.TBucket.Destroy;
 begin
   FValues.Free;
   inherited Destroy;
 end;
 
-{ TGuardedMultiMap<K, V> }
+{ TInterfacedMultiMap<K, V> }
 
-constructor TGuardedMultiMap<K, V>.Create(const OwnsValues: Boolean; const Comparer: IEqualityComparer<K>);
+constructor TInterfacedMultiMap<K, V>.Create(const OwnsValues: Boolean; const Comparer: IEqualityComparer<K>);
 begin
   inherited Create;
   FOwnsValues    := OwnsValues;
@@ -98,20 +98,20 @@ begin
   FBuckets       := TDictionary<K, TBucket>.Create(FKeyComparer);
 end;
 
-destructor TGuardedMultiMap<K, V>.Destroy;
+destructor TInterfacedMultiMap<K, V>.Destroy;
 begin
   FBuckets.Free;
   inherited Destroy;
 end;
 
 // Runs before any destructor, and not when the constructor failed.
-procedure TGuardedMultiMap<K, V>.BeforeDestruction;
+procedure TInterfacedMultiMap<K, V>.BeforeDestruction;
 begin
   inherited BeforeDestruction;
   Clear;
 end;
 
-function TGuardedMultiMap<K, V>.Contains(const Value: TPair<K, V>): Boolean;
+function TInterfacedMultiMap<K, V>.Contains(const Value: TPair<K, V>): Boolean;
 begin
   Lock;
   try
@@ -123,7 +123,7 @@ begin
   end;
 end;
 
-function TGuardedMultiMap<K, V>.ContainsKey(const Key: K): Boolean;
+function TInterfacedMultiMap<K, V>.ContainsKey(const Key: K): Boolean;
 begin
   Lock;
   try
@@ -133,7 +133,7 @@ begin
   end;
 end;
 
-function TGuardedMultiMap<K, V>.Keys: TArray<K>;
+function TInterfacedMultiMap<K, V>.Keys: TArray<K>;
 begin
   var Found: TArray<K>;
   Lock;
@@ -146,7 +146,7 @@ begin
   Result := Found;
 end;
 
-procedure TGuardedMultiMap<K, V>.Add(const Key: K; const Value: V);
+procedure TInterfacedMultiMap<K, V>.Add(const Key: K; const Value: V);
 begin
   Lock;
   try
@@ -163,7 +163,7 @@ begin
   end;
 end;
 
-function TGuardedMultiMap<K, V>.Remove(const Key: K; const Value: V): Boolean;
+function TInterfacedMultiMap<K, V>.Remove(const Key: K; const Value: V): Boolean;
 begin
   // Declared outside the lock, so nothing is released before the lock is left.
   var Removed: V;
@@ -197,7 +197,7 @@ begin
   Emptied.Free;
 end;
 
-function TGuardedMultiMap<K, V>.RemoveKey(const Key: K): Boolean;
+function TInterfacedMultiMap<K, V>.RemoveKey(const Key: K): Boolean;
 begin
   var Bucket: TBucket;
   Lock;
@@ -218,7 +218,7 @@ begin
   end;
 end;
 
-procedure TGuardedMultiMap<K, V>.Clear;
+procedure TInterfacedMultiMap<K, V>.Clear;
 begin
   const Replacement = TDictionary<K, TBucket>.Create(FKeyComparer);
 
@@ -239,7 +239,7 @@ begin
   Discarded.Free;
 end;
 
-function TGuardedMultiMap<K, V>.Snapshot: TArray<TPair<K, V>>;
+function TInterfacedMultiMap<K, V>.Snapshot: TArray<TPair<K, V>>;
 begin
   SetLength(Result, FPairCount);
 
@@ -254,17 +254,17 @@ begin
   end;
 end;
 
-function TGuardedMultiMap<K, V>.ItemCount: Integer;
+function TInterfacedMultiMap<K, V>.ItemCount: Integer;
 begin
   Result := FPairCount;
 end;
 
-function TGuardedMultiMap<K, V>.EqualityComparer: IEqualityComparer<TPair<K, V>>;
+function TInterfacedMultiMap<K, V>.EqualityComparer: IEqualityComparer<TPair<K, V>>;
 begin
   Result := FPairComparer;
 end;
 
-function TGuardedMultiMap<K, V>.GetItems(const Key: K): TArray<V>;
+function TInterfacedMultiMap<K, V>.GetItems(const Key: K): TArray<V>;
 begin
   var Found: TArray<V>;
   Lock;
@@ -281,7 +281,7 @@ begin
   Result := Found;
 end;
 
-function TGuardedMultiMap<K, V>.TryFindValue(const Bucket: TBucket; const Value: V; out Index: Integer): Boolean;
+function TInterfacedMultiMap<K, V>.TryFindValue(const Bucket: TBucket; const Value: V; out Index: Integer): Boolean;
 begin
   for var Position := 0 to Integer(Bucket.Values.Count) - 1 do
   begin
@@ -297,19 +297,19 @@ begin
 end;
 
 // The bucket keeps its own reference to the key, so removing it here releases nothing.
-procedure TGuardedMultiMap<K, V>.DetachBucket(const Bucket: TBucket);
+procedure TInterfacedMultiMap<K, V>.DetachBucket(const Bucket: TBucket);
 begin
   FBuckets.Remove(Bucket.Key);
 end;
 
-procedure TGuardedMultiMap<K, V>.ReleaseBucket(const Bucket: TBucket);
+procedure TInterfacedMultiMap<K, V>.ReleaseBucket(const Bucket: TBucket);
 begin
   const Values = Bucket.Values.ToArray;
   ReleaseOwned(Values);
   Bucket.Free;
 end;
 
-procedure TGuardedMultiMap<K, V>.ReleaseOwned(const Values: TArray<V>);
+procedure TInterfacedMultiMap<K, V>.ReleaseOwned(const Values: TArray<V>);
 begin
   if FOwnsValues then
   begin

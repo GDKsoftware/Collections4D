@@ -13,8 +13,8 @@ type
   // Shared by the dictionaries; the descendant decides how the pairs are stored.
   // Values are freed and managed keys and values released outside the lock: that can run code of the caller.
   // Every local that holds a removed or replaced item therefore lives until after Unlock.
-  TGuardedKeyedCollection<K, V> = class abstract(TBaseCollection<TPair<K, V>>, IReadOnlyCollection<TPair<K, V>>, IReadOnlyDictionary<K, V>,
-                                                 IDictionary<K, V>)
+  TBaseKeyedCollection<K, V> = class abstract(TBaseCollection<TPair<K, V>>, IReadOnlyCollection<TPair<K, V>>, IReadOnlyDictionary<K, V>,
+                                              IDictionary<K, V>)
   private
     FOwnsValues: Boolean;
     FPairComparer: IEqualityComparer<TPair<K, V>>;
@@ -61,7 +61,7 @@ type
   end;
 
   // Hashed by key.
-  TGuardedDictionary<K, V> = class(TGuardedKeyedCollection<K, V>)
+  TInterfacedDictionary<K, V> = class(TBaseKeyedCollection<K, V>)
   private
     // Holds the pair as value, because the RTL dictionary cannot hand out the key it stored.
     FItems: TDictionary<K, TPair<K, V>>;
@@ -89,9 +89,9 @@ uses
   Collections4D.PairComparer,
   Collections4D.ReadOnly;
 
-{ TGuardedKeyedCollection<K, V> }
+{ TBaseKeyedCollection<K, V> }
 
-constructor TGuardedKeyedCollection<K, V>.Create(const OwnsValues: Boolean; const PairComparer: IEqualityComparer<TPair<K, V>>);
+constructor TBaseKeyedCollection<K, V>.Create(const OwnsValues: Boolean; const PairComparer: IEqualityComparer<TPair<K, V>>);
 begin
   inherited Create;
   FOwnsValues   := OwnsValues;
@@ -99,13 +99,13 @@ begin
 end;
 
 // Runs before any destructor, so the storage of the descendant still exists.
-procedure TGuardedKeyedCollection<K, V>.BeforeDestruction;
+procedure TBaseKeyedCollection<K, V>.BeforeDestruction;
 begin
   inherited BeforeDestruction;
   Clear;
 end;
 
-function TGuardedKeyedCollection<K, V>.Contains(const Value: TPair<K, V>): Boolean;
+function TBaseKeyedCollection<K, V>.Contains(const Value: TPair<K, V>): Boolean;
 begin
   var Stored: V;
   var Found: Boolean;
@@ -124,7 +124,7 @@ begin
   Result := FPairComparer.Equals(StoredPair, Value);
 end;
 
-function TGuardedKeyedCollection<K, V>.TryGetValue(const Key: K; out Value: V): Boolean;
+function TBaseKeyedCollection<K, V>.TryGetValue(const Key: K; out Value: V): Boolean;
 begin
   var Stored: V;
   Lock;
@@ -137,13 +137,13 @@ begin
   Value := Stored;
 end;
 
-function TGuardedKeyedCollection<K, V>.ContainsKey(const Key: K): Boolean;
+function TBaseKeyedCollection<K, V>.ContainsKey(const Key: K): Boolean;
 begin
   var Stored: V;
   Result := TryGetValue(Key, Stored);
 end;
 
-function TGuardedKeyedCollection<K, V>.Keys: TArray<K>;
+function TBaseKeyedCollection<K, V>.Keys: TArray<K>;
 begin
   const Pairs = ToArray;
   SetLength(Result, Length(Pairs));
@@ -153,7 +153,7 @@ begin
   end;
 end;
 
-function TGuardedKeyedCollection<K, V>.Values: TArray<V>;
+function TBaseKeyedCollection<K, V>.Values: TArray<V>;
 begin
   const Pairs = ToArray;
   SetLength(Result, Length(Pairs));
@@ -163,13 +163,13 @@ begin
   end;
 end;
 
-procedure TGuardedKeyedCollection<K, V>.Add(const Key: K; const Value: V);
+procedure TBaseKeyedCollection<K, V>.Add(const Key: K; const Value: V);
 begin
   if not TryAdd(Key, Value) then
     raise EDuplicateKey.Create(DuplicateKeyMessage);
 end;
 
-function TGuardedKeyedCollection<K, V>.TryAdd(const Key: K; const Value: V): Boolean;
+function TBaseKeyedCollection<K, V>.TryAdd(const Key: K; const Value: V): Boolean;
 begin
   var Existing: V;
   Lock;
@@ -184,7 +184,7 @@ begin
   end;
 end;
 
-procedure TGuardedKeyedCollection<K, V>.AddOrSet(const Key: K; const Value: V);
+procedure TBaseKeyedCollection<K, V>.AddOrSet(const Key: K; const Value: V);
 begin
   var Replaced: V;
   var IsReplacing: Boolean;
@@ -210,7 +210,7 @@ begin
   end;
 end;
 
-function TGuardedKeyedCollection<K, V>.GetOrAdd(const Key: K; const Factory: TFunc<K, V>): V;
+function TBaseKeyedCollection<K, V>.GetOrAdd(const Key: K; const Factory: TFunc<K, V>): V;
 begin
   var Stored: V;
   if TryGetValue(Key, Stored) then
@@ -240,7 +240,7 @@ begin
   Result := Stored;
 end;
 
-function TGuardedKeyedCollection<K, V>.Remove(const Key: K): Boolean;
+function TBaseKeyedCollection<K, V>.Remove(const Key: K): Boolean;
 begin
   var Removed: TPair<K, V>;
   Lock;
@@ -256,7 +256,7 @@ begin
   end;
 end;
 
-function TGuardedKeyedCollection<K, V>.TryExtract(const Key: K; out Value: V): Boolean;
+function TBaseKeyedCollection<K, V>.TryExtract(const Key: K; out Value: V): Boolean;
 begin
   var Extracted: TPair<K, V>;
   Lock;
@@ -269,7 +269,7 @@ begin
   Value := Extracted.Value;
 end;
 
-procedure TGuardedKeyedCollection<K, V>.Clear;
+procedure TBaseKeyedCollection<K, V>.Clear;
 begin
   var Discarded: TArray<TPair<K, V>>;
   Lock;
@@ -282,28 +282,28 @@ begin
   ReleasePairs(Discarded);
 end;
 
-function TGuardedKeyedCollection<K, V>.AsReadOnly: IReadOnlyDictionary<K, V>;
+function TBaseKeyedCollection<K, V>.AsReadOnly: IReadOnlyDictionary<K, V>;
 begin
   Result := TReadOnlyDictionary<K, V>.Create(Self);
 end;
 
-function TGuardedKeyedCollection<K, V>.EqualityComparer: IEqualityComparer<TPair<K, V>>;
+function TBaseKeyedCollection<K, V>.EqualityComparer: IEqualityComparer<TPair<K, V>>;
 begin
   Result := FPairComparer;
 end;
 
-function TGuardedKeyedCollection<K, V>.GetItem(const Key: K): V;
+function TBaseKeyedCollection<K, V>.GetItem(const Key: K): V;
 begin
   if not TryGetValue(Key, Result) then
     raise EKeyNotFound.Create(KeyNotFoundMessage);
 end;
 
-procedure TGuardedKeyedCollection<K, V>.SetItem(const Key: K; const Value: V);
+procedure TBaseKeyedCollection<K, V>.SetItem(const Key: K; const Value: V);
 begin
   AddOrSet(Key, Value);
 end;
 
-procedure TGuardedKeyedCollection<K, V>.ReleaseValue(const Value: V);
+procedure TBaseKeyedCollection<K, V>.ReleaseValue(const Value: V);
 begin
   if FOwnsValues then
   begin
@@ -311,7 +311,7 @@ begin
   end;
 end;
 
-procedure TGuardedKeyedCollection<K, V>.ReleasePairs(const Pairs: TArray<TPair<K, V>>);
+procedure TBaseKeyedCollection<K, V>.ReleasePairs(const Pairs: TArray<TPair<K, V>>);
 begin
   for var Pair in Pairs do
   begin
@@ -319,42 +319,42 @@ begin
   end;
 end;
 
-{ TGuardedDictionary<K, V> }
+{ TInterfacedDictionary<K, V> }
 
-constructor TGuardedDictionary<K, V>.Create(const OwnsValues: Boolean; const Comparer: IEqualityComparer<K>);
+constructor TInterfacedDictionary<K, V>.Create(const OwnsValues: Boolean; const Comparer: IEqualityComparer<K>);
 begin
   const PairComparer: IEqualityComparer<TPair<K, V>> = TPairComparer<K, V>.Create(Comparer);
   inherited Create(OwnsValues, PairComparer);
   FItems := TDictionary<K, TPair<K, V>>.Create(Comparer);
 end;
 
-destructor TGuardedDictionary<K, V>.Destroy;
+destructor TInterfacedDictionary<K, V>.Destroy;
 begin
   FItems.Free;
   inherited Destroy;
 end;
 
-function TGuardedDictionary<K, V>.TryFind(const Key: K; out Value: V): Boolean;
+function TInterfacedDictionary<K, V>.TryFind(const Key: K; out Value: V): Boolean;
 begin
   var Pair: TPair<K, V>;
   Result := FItems.TryGetValue(Key, Pair);
   Value  := Pair.Value;
 end;
 
-procedure TGuardedDictionary<K, V>.StoreNew(const Key: K; const Value: V);
+procedure TInterfacedDictionary<K, V>.StoreNew(const Key: K; const Value: V);
 begin
   const Pair = TPair<K, V>.Create(Key, Value);
   FItems.Add(Key, Pair);
 end;
 
-procedure TGuardedDictionary<K, V>.StoreExisting(const Key: K; const Value: V);
+procedure TInterfacedDictionary<K, V>.StoreExisting(const Key: K; const Value: V);
 begin
   var Pair := FItems[Key];
   Pair.Value := Value;
   FItems[Key] := Pair;
 end;
 
-function TGuardedDictionary<K, V>.TryDetach(const Key: K; out Pair: TPair<K, V>): Boolean;
+function TInterfacedDictionary<K, V>.TryDetach(const Key: K; out Pair: TPair<K, V>): Boolean;
 begin
   Result := FItems.TryGetValue(Key, Pair);
   if Result then
@@ -363,18 +363,18 @@ begin
   end;
 end;
 
-function TGuardedDictionary<K, V>.DetachAll: TArray<TPair<K, V>>;
+function TInterfacedDictionary<K, V>.DetachAll: TArray<TPair<K, V>>;
 begin
   Result := Snapshot;
   FItems.Clear;
 end;
 
-function TGuardedDictionary<K, V>.Snapshot: TArray<TPair<K, V>>;
+function TInterfacedDictionary<K, V>.Snapshot: TArray<TPair<K, V>>;
 begin
   Result := FItems.Values.ToArray;
 end;
 
-function TGuardedDictionary<K, V>.ItemCount: Integer;
+function TInterfacedDictionary<K, V>.ItemCount: Integer;
 begin
   Result := Integer(FItems.Count);
 end;

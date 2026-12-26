@@ -470,7 +470,7 @@ begin
 
   Assert.IsTrue(ViewObject <> ListObject);
   Assert.IsTrue(ViewObject is TReadOnlyList<Integer>);
-  Assert.IsFalse(ViewObject is TGuardedList<Integer>);
+  Assert.IsFalse(ViewObject is TInterfacedList<Integer>);
 end;
 
 procedure TListTests.Add_ManyThreads_LosesNothing;

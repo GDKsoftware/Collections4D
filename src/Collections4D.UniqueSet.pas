@@ -12,7 +12,7 @@ type
   // Hashed by the comparer; a value that is already present keeps the stored instance.
   // Elements are released outside the lock: that can run code of the caller.
   // The other set of an operation is read before the own lock is taken, so two sets are never locked at once.
-  TGuardedSet<T> = class(TBaseCollection<T>, IReadOnlyCollection<T>, ISet<T>)
+  TInterfacedSet<T> = class(TBaseCollection<T>, IReadOnlyCollection<T>, ISet<T>)
   private
     // Holds the value as value too, because the RTL dictionary cannot hand out the key it stored.
     FItems: TDictionary<T, T>;
@@ -53,9 +53,9 @@ implementation
 uses
   Collections4D.ReadOnly;
 
-{ TGuardedSet<T> }
+{ TInterfacedSet<T> }
 
-constructor TGuardedSet<T>.Create(const Comparer: IEqualityComparer<T>);
+constructor TInterfacedSet<T>.Create(const Comparer: IEqualityComparer<T>);
 begin
   inherited Create;
   FComparer := Comparer;
@@ -66,13 +66,13 @@ begin
   FItems := TDictionary<T, T>.Create(FComparer);
 end;
 
-destructor TGuardedSet<T>.Destroy;
+destructor TInterfacedSet<T>.Destroy;
 begin
   FItems.Free;
   inherited Destroy;
 end;
 
-function TGuardedSet<T>.Contains(const Value: T): Boolean;
+function TInterfacedSet<T>.Contains(const Value: T): Boolean;
 begin
   Lock;
   try
@@ -82,7 +82,7 @@ begin
   end;
 end;
 
-function TGuardedSet<T>.Add(const Value: T): Boolean;
+function TInterfacedSet<T>.Add(const Value: T): Boolean;
 begin
   Lock;
   try
@@ -92,7 +92,7 @@ begin
   end;
 end;
 
-function TGuardedSet<T>.Remove(const Value: T): Boolean;
+function TInterfacedSet<T>.Remove(const Value: T): Boolean;
 begin
   // Declared outside the lock, so the element is not released before the lock is left.
   var Removed: T;
@@ -108,7 +108,7 @@ begin
   end;
 end;
 
-procedure TGuardedSet<T>.Clear;
+procedure TInterfacedSet<T>.Clear;
 begin
   const Replacement = TDictionary<T, T>.Create(FComparer);
 
@@ -124,7 +124,7 @@ begin
   Discarded.Free;
 end;
 
-procedure TGuardedSet<T>.UnionWith(const Other: IReadOnlyCollection<T>);
+procedure TInterfacedSet<T>.UnionWith(const Other: IReadOnlyCollection<T>);
 begin
   const Incoming = Other.ToArray;
 
@@ -139,7 +139,7 @@ begin
   end;
 end;
 
-procedure TGuardedSet<T>.IntersectWith(const Other: IReadOnlyCollection<T>);
+procedure TInterfacedSet<T>.IntersectWith(const Other: IReadOnlyCollection<T>);
 begin
   const Incoming = Other.ToArray;
   const Lookup = CreateLookup(Incoming);
@@ -164,7 +164,7 @@ begin
   end;
 end;
 
-procedure TGuardedSet<T>.ExceptWith(const Other: IReadOnlyCollection<T>);
+procedure TInterfacedSet<T>.ExceptWith(const Other: IReadOnlyCollection<T>);
 begin
   const Incoming = Other.ToArray;
 
@@ -182,7 +182,7 @@ begin
   end;
 end;
 
-function TGuardedSet<T>.IsSubsetOf(const Other: IReadOnlyCollection<T>): Boolean;
+function TInterfacedSet<T>.IsSubsetOf(const Other: IReadOnlyCollection<T>): Boolean;
 begin
   const Incoming = Other.ToArray;
   const Lookup = CreateLookup(Incoming);
@@ -198,7 +198,7 @@ begin
   end;
 end;
 
-function TGuardedSet<T>.SetEquals(const Other: IReadOnlyCollection<T>): Boolean;
+function TInterfacedSet<T>.SetEquals(const Other: IReadOnlyCollection<T>): Boolean;
 begin
   const Incoming = Other.ToArray;
   const Lookup = CreateLookup(Incoming);
@@ -215,27 +215,27 @@ begin
   end;
 end;
 
-function TGuardedSet<T>.AsReadOnly: IReadOnlyCollection<T>;
+function TInterfacedSet<T>.AsReadOnly: IReadOnlyCollection<T>;
 begin
   Result := TReadOnlyCollection<T>.Create(Self);
 end;
 
-function TGuardedSet<T>.Snapshot: TArray<T>;
+function TInterfacedSet<T>.Snapshot: TArray<T>;
 begin
   Result := FItems.Values.ToArray;
 end;
 
-function TGuardedSet<T>.ItemCount: Integer;
+function TInterfacedSet<T>.ItemCount: Integer;
 begin
   Result := Integer(FItems.Count);
 end;
 
-function TGuardedSet<T>.EqualityComparer: IEqualityComparer<T>;
+function TInterfacedSet<T>.EqualityComparer: IEqualityComparer<T>;
 begin
   Result := FComparer;
 end;
 
-function TGuardedSet<T>.CreateLookup(const Values: TArray<T>): TDictionary<T, Boolean>;
+function TInterfacedSet<T>.CreateLookup(const Values: TArray<T>): TDictionary<T, Boolean>;
 begin
   Result := TDictionary<T, Boolean>.Create(FComparer);
   try
@@ -249,7 +249,7 @@ begin
   end;
 end;
 
-function TGuardedSet<T>.IsCoveredBy(const Lookup: TDictionary<T, Boolean>): Boolean;
+function TInterfacedSet<T>.IsCoveredBy(const Lookup: TDictionary<T, Boolean>): Boolean;
 begin
   for var Element in FItems.Keys do
   begin

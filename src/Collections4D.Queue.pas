@@ -8,7 +8,7 @@ uses
   Collections4D.Collection.Base;
 
 type
-  TGuardedQueue<T> = class(TBaseCollection<T>, IQueue<T>)
+  TInterfacedQueue<T> = class(TBaseCollection<T>, IQueue<T>)
   private
     FItems: TQueue<T>;
 
@@ -36,21 +36,21 @@ implementation
 uses
   Collections4D.Exceptions;
 
-{ TGuardedQueue<T> }
+{ TInterfacedQueue<T> }
 
-constructor TGuardedQueue<T>.Create;
+constructor TInterfacedQueue<T>.Create;
 begin
   inherited Create;
   FItems := TQueue<T>.Create;
 end;
 
-destructor TGuardedQueue<T>.Destroy;
+destructor TInterfacedQueue<T>.Destroy;
 begin
   FItems.Free;
   inherited Destroy;
 end;
 
-procedure TGuardedQueue<T>.Enqueue(const Value: T);
+procedure TInterfacedQueue<T>.Enqueue(const Value: T);
 begin
   Lock;
   try
@@ -60,13 +60,13 @@ begin
   end;
 end;
 
-function TGuardedQueue<T>.Dequeue: T;
+function TInterfacedQueue<T>.Dequeue: T;
 begin
   if not TryDequeue(Result) then
     raise EEmptyCollection.Create(EmptyCollectionMessage);
 end;
 
-function TGuardedQueue<T>.TryDequeue(out Value: T): Boolean;
+function TInterfacedQueue<T>.TryDequeue(out Value: T): Boolean;
 begin
   Lock;
   try
@@ -84,13 +84,13 @@ begin
   end;
 end;
 
-function TGuardedQueue<T>.Peek: T;
+function TInterfacedQueue<T>.Peek: T;
 begin
   if not TryPeek(Result) then
     raise EEmptyCollection.Create(EmptyCollectionMessage);
 end;
 
-function TGuardedQueue<T>.TryPeek(out Value: T): Boolean;
+function TInterfacedQueue<T>.TryPeek(out Value: T): Boolean;
 begin
   Lock;
   try
@@ -109,7 +109,7 @@ begin
 end;
 
 // The items are released outside the lock: releasing an interface can run code of the caller.
-procedure TGuardedQueue<T>.Clear;
+procedure TInterfacedQueue<T>.Clear;
 begin
   const Replacement = TQueue<T>.Create;
 
@@ -125,12 +125,12 @@ begin
   Discarded.Free;
 end;
 
-function TGuardedQueue<T>.Snapshot: TArray<T>;
+function TInterfacedQueue<T>.Snapshot: TArray<T>;
 begin
   Result := FItems.ToArray;
 end;
 
-function TGuardedQueue<T>.ItemCount: Integer;
+function TInterfacedQueue<T>.ItemCount: Integer;
 begin
   Result := FItems.Count;
 end;

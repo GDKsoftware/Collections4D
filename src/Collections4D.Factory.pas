@@ -76,12 +76,12 @@ end;
 
 class function TCollections.NewList<T>(const Comparer: IEqualityComparer<T>): IList<T>;
 begin
-  Result := TGuardedList<T>.Create(False, Comparer);
+  Result := TInterfacedList<T>.Create(False, Comparer);
 end;
 
 class function TCollections.NewObjectList<T>(const OwnsObjects: Boolean): IList<T>;
 begin
-  Result := TGuardedList<T>.Create(OwnsObjects);
+  Result := TInterfacedList<T>.Create(OwnsObjects);
 end;
 
 class function TCollections.NewSortedList<T>: ISortedList<T>;
@@ -91,12 +91,12 @@ end;
 
 class function TCollections.NewSortedList<T>(const Comparer: IComparer<T>): ISortedList<T>;
 begin
-  Result := TGuardedSortedList<T>.Create(False, Comparer);
+  Result := TInterfacedSortedList<T>.Create(False, Comparer);
 end;
 
 class function TCollections.NewSortedObjectList<T>(const Comparer: IComparer<T>; const OwnsObjects: Boolean): ISortedList<T>;
 begin
-  Result := TGuardedSortedList<T>.Create(OwnsObjects, Comparer);
+  Result := TInterfacedSortedList<T>.Create(OwnsObjects, Comparer);
 end;
 
 class function TCollections.NewDictionary<K, V>: IDictionary<K, V>;
@@ -106,7 +106,7 @@ end;
 
 class function TCollections.NewDictionary<K, V>(const Comparer: IEqualityComparer<K>): IDictionary<K, V>;
 begin
-  Result := TGuardedDictionary<K, V>.Create(False, Comparer);
+  Result := TInterfacedDictionary<K, V>.Create(False, Comparer);
 end;
 
 class function TCollections.NewObjectDictionary<K, V>: IDictionary<K, V>;
@@ -116,7 +116,7 @@ end;
 
 class function TCollections.NewObjectDictionary<K, V>(const Comparer: IEqualityComparer<K>): IDictionary<K, V>;
 begin
-  Result := TGuardedDictionary<K, V>.Create(True, Comparer);
+  Result := TInterfacedDictionary<K, V>.Create(True, Comparer);
 end;
 
 class function TCollections.NewSortedDictionary<K, V>: IDictionary<K, V>;
@@ -126,7 +126,7 @@ end;
 
 class function TCollections.NewSortedDictionary<K, V>(const Comparer: IComparer<K>): IDictionary<K, V>;
 begin
-  Result := TGuardedSortedDictionary<K, V>.Create(False, Comparer);
+  Result := TInterfacedSortedDictionary<K, V>.Create(False, Comparer);
 end;
 
 class function TCollections.NewSortedObjectDictionary<K, V>: IDictionary<K, V>;
@@ -136,7 +136,7 @@ end;
 
 class function TCollections.NewSortedObjectDictionary<K, V>(const Comparer: IComparer<K>): IDictionary<K, V>;
 begin
-  Result := TGuardedSortedDictionary<K, V>.Create(True, Comparer);
+  Result := TInterfacedSortedDictionary<K, V>.Create(True, Comparer);
 end;
 
 class function TCollections.NewSet<T>: ISet<T>;
@@ -146,7 +146,7 @@ end;
 
 class function TCollections.NewSet<T>(const Comparer: IEqualityComparer<T>): ISet<T>;
 begin
-  Result := TGuardedSet<T>.Create(Comparer);
+  Result := TInterfacedSet<T>.Create(Comparer);
 end;
 
 class function TCollections.NewMultiMap<K, V>: IMultiMap<K, V>;
@@ -156,7 +156,7 @@ end;
 
 class function TCollections.NewMultiMap<K, V>(const Comparer: IEqualityComparer<K>): IMultiMap<K, V>;
 begin
-  Result := TGuardedMultiMap<K, V>.Create(False, Comparer);
+  Result := TInterfacedMultiMap<K, V>.Create(False, Comparer);
 end;
 
 class function TCollections.NewObjectMultiMap<K, V>: IMultiMap<K, V>;
@@ -166,17 +166,17 @@ end;
 
 class function TCollections.NewObjectMultiMap<K, V>(const Comparer: IEqualityComparer<K>): IMultiMap<K, V>;
 begin
-  Result := TGuardedMultiMap<K, V>.Create(True, Comparer);
+  Result := TInterfacedMultiMap<K, V>.Create(True, Comparer);
 end;
 
 class function TCollections.NewQueue<T>: IQueue<T>;
 begin
-  Result := TGuardedQueue<T>.Create;
+  Result := TInterfacedQueue<T>.Create;
 end;
 
 class function TCollections.NewStack<T>: IStack<T>;
 begin
-  Result := TGuardedStack<T>.Create;
+  Result := TInterfacedStack<T>.Create;
 end;
 
 end.

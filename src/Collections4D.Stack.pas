@@ -8,7 +8,7 @@ uses
   Collections4D.Collection.Base;
 
 type
-  TGuardedStack<T> = class(TBaseCollection<T>, IStack<T>)
+  TInterfacedStack<T> = class(TBaseCollection<T>, IStack<T>)
   private
     FItems: TStack<T>;
 
@@ -36,21 +36,21 @@ implementation
 uses
   Collections4D.Exceptions;
 
-{ TGuardedStack<T> }
+{ TInterfacedStack<T> }
 
-constructor TGuardedStack<T>.Create;
+constructor TInterfacedStack<T>.Create;
 begin
   inherited Create;
   FItems := TStack<T>.Create;
 end;
 
-destructor TGuardedStack<T>.Destroy;
+destructor TInterfacedStack<T>.Destroy;
 begin
   FItems.Free;
   inherited Destroy;
 end;
 
-procedure TGuardedStack<T>.Push(const Value: T);
+procedure TInterfacedStack<T>.Push(const Value: T);
 begin
   Lock;
   try
@@ -60,13 +60,13 @@ begin
   end;
 end;
 
-function TGuardedStack<T>.Pop: T;
+function TInterfacedStack<T>.Pop: T;
 begin
   if not TryPop(Result) then
     raise EEmptyCollection.Create(EmptyCollectionMessage);
 end;
 
-function TGuardedStack<T>.TryPop(out Value: T): Boolean;
+function TInterfacedStack<T>.TryPop(out Value: T): Boolean;
 begin
   Lock;
   try
@@ -84,13 +84,13 @@ begin
   end;
 end;
 
-function TGuardedStack<T>.Peek: T;
+function TInterfacedStack<T>.Peek: T;
 begin
   if not TryPeek(Result) then
     raise EEmptyCollection.Create(EmptyCollectionMessage);
 end;
 
-function TGuardedStack<T>.TryPeek(out Value: T): Boolean;
+function TInterfacedStack<T>.TryPeek(out Value: T): Boolean;
 begin
   Lock;
   try
@@ -109,7 +109,7 @@ begin
 end;
 
 // The items are released outside the lock: releasing an interface can run code of the caller.
-procedure TGuardedStack<T>.Clear;
+procedure TInterfacedStack<T>.Clear;
 begin
   const Replacement = TStack<T>.Create;
 
@@ -126,7 +126,7 @@ begin
 end;
 
 // The RTL stack enumerates from bottom to top.
-function TGuardedStack<T>.Snapshot: TArray<T>;
+function TInterfacedStack<T>.Snapshot: TArray<T>;
 begin
   SetLength(Result, FItems.Count);
 
@@ -138,7 +138,7 @@ begin
   end;
 end;
 
-function TGuardedStack<T>.ItemCount: Integer;
+function TInterfacedStack<T>.ItemCount: Integer;
 begin
   Result := FItems.Count;
 end;

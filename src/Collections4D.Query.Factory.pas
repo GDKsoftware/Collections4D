@@ -98,7 +98,7 @@ end;
 
 class function TQuery.ToDictionary<K, T>(const Source: TQuery<T>; const KeyOf: TFunc<T, K>; const Comparer: IEqualityComparer<K>): IDictionary<K, T>;
 begin
-  const Dictionary: IDictionary<K, T> = TGuardedDictionary<K, T>.Create(False, Comparer);
+  const Dictionary: IDictionary<K, T> = TInterfacedDictionary<K, T>.Create(False, Comparer);
   for var Element in Source do
   begin
     const Key = KeyOf(Element);

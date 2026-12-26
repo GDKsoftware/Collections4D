@@ -9,7 +9,7 @@ uses
 
 type
   // Pairs in key order, searched binary. Keys are equal when the sort comparer returns 0.
-  TGuardedSortedDictionary<K, V> = class(TGuardedKeyedCollection<K, V>)
+  TInterfacedSortedDictionary<K, V> = class(TBaseKeyedCollection<K, V>)
   private
     FItems: TArray<TPair<K, V>>;
     FOrder: IComparer<K>;
@@ -39,9 +39,9 @@ implementation
 uses
   Collections4D.PairComparer;
 
-{ TGuardedSortedDictionary<K, V> }
+{ TInterfacedSortedDictionary<K, V> }
 
-class function TGuardedSortedDictionary<K, V>.ResolveOrder(const Comparer: IComparer<K>): IComparer<K>;
+class function TInterfacedSortedDictionary<K, V>.ResolveOrder(const Comparer: IComparer<K>): IComparer<K>;
 begin
   Result := Comparer;
   if not Assigned(Result) then
@@ -50,7 +50,7 @@ begin
   end;
 end;
 
-constructor TGuardedSortedDictionary<K, V>.Create(const OwnsValues: Boolean; const Comparer: IComparer<K>);
+constructor TInterfacedSortedDictionary<K, V>.Create(const OwnsValues: Boolean; const Comparer: IComparer<K>);
 begin
   const Order = ResolveOrder(Comparer);
   const PairComparer: IEqualityComparer<TPair<K, V>> = TPairComparer<K, V>.CreateOrdered(Order);
@@ -58,7 +58,7 @@ begin
   FOrder := Order;
 end;
 
-function TGuardedSortedDictionary<K, V>.TryFind(const Key: K; out Value: V): Boolean;
+function TInterfacedSortedDictionary<K, V>.TryFind(const Key: K; out Value: V): Boolean;
 begin
   var Index: Integer;
   Result := TryFindIndex(Key, Index);
@@ -72,7 +72,7 @@ begin
   end;
 end;
 
-procedure TGuardedSortedDictionary<K, V>.StoreNew(const Key: K; const Value: V);
+procedure TInterfacedSortedDictionary<K, V>.StoreNew(const Key: K; const Value: V);
 begin
   var Index: Integer;
   TryFindIndex(Key, Index);
@@ -80,14 +80,14 @@ begin
   System.Insert(Pair, FItems, Index);
 end;
 
-procedure TGuardedSortedDictionary<K, V>.StoreExisting(const Key: K; const Value: V);
+procedure TInterfacedSortedDictionary<K, V>.StoreExisting(const Key: K; const Value: V);
 begin
   var Index: Integer;
   TryFindIndex(Key, Index);
   FItems[Index].Value := Value;
 end;
 
-function TGuardedSortedDictionary<K, V>.TryDetach(const Key: K; out Pair: TPair<K, V>): Boolean;
+function TInterfacedSortedDictionary<K, V>.TryDetach(const Key: K; out Pair: TPair<K, V>): Boolean;
 begin
   var Index: Integer;
   Result := TryFindIndex(Key, Index);
@@ -102,23 +102,23 @@ begin
   end;
 end;
 
-function TGuardedSortedDictionary<K, V>.DetachAll: TArray<TPair<K, V>>;
+function TInterfacedSortedDictionary<K, V>.DetachAll: TArray<TPair<K, V>>;
 begin
   Result := FItems;
   FItems := nil;
 end;
 
-function TGuardedSortedDictionary<K, V>.Snapshot: TArray<TPair<K, V>>;
+function TInterfacedSortedDictionary<K, V>.Snapshot: TArray<TPair<K, V>>;
 begin
   Result := Copy(FItems);
 end;
 
-function TGuardedSortedDictionary<K, V>.ItemCount: Integer;
+function TInterfacedSortedDictionary<K, V>.ItemCount: Integer;
 begin
   Result := Integer(Length(FItems));
 end;
 
-function TGuardedSortedDictionary<K, V>.TryFindIndex(const Key: K; out Index: Integer): Boolean;
+function TInterfacedSortedDictionary<K, V>.TryFindIndex(const Key: K; out Index: Integer): Boolean;
 begin
   var Lower := 0;
   var Upper := ItemCount;

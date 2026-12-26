@@ -12,7 +12,7 @@ type
   // Shared by the lists with positions; the descendant decides where a new item goes.
   // An owning list frees an object when it leaves the list, except through Extract.
   // Items are released outside the lock: freeing them can run code of the caller.
-  TGuardedIndexedList<T> = class abstract(TBaseCollection<T>, IReadOnlyCollection<T>, IReadOnlyList<T>)
+  TBaseIndexedList<T> = class abstract(TBaseCollection<T>, IReadOnlyCollection<T>, IReadOnlyList<T>)
   private
     FItems: TList<T>;
     FComparer: IEqualityComparer<T>;
@@ -54,7 +54,7 @@ type
     function AsReadOnly: IReadOnlyList<T>;
   end;
 
-  TGuardedList<T> = class(TGuardedIndexedList<T>, IReadOnlyCollection<T>, IReadOnlyList<T>, IList<T>)
+  TInterfacedList<T> = class(TBaseIndexedList<T>, IReadOnlyCollection<T>, IReadOnlyList<T>, IList<T>)
   private
     procedure SetItem(const Index: Integer; const Value: T);
 
@@ -73,14 +73,14 @@ uses
   Collections4D.Exceptions,
   Collections4D.ReadOnly;
 
-{ TGuardedIndexedList<T> }
+{ TBaseIndexedList<T> }
 
-constructor TGuardedIndexedList<T>.Create(const OwnsObjects: Boolean);
+constructor TBaseIndexedList<T>.Create(const OwnsObjects: Boolean);
 begin
   Create(OwnsObjects, TEqualityComparer<T>.Default);
 end;
 
-constructor TGuardedIndexedList<T>.Create(const OwnsObjects: Boolean; const Comparer: IEqualityComparer<T>);
+constructor TBaseIndexedList<T>.Create(const OwnsObjects: Boolean; const Comparer: IEqualityComparer<T>);
 begin
   inherited Create;
   FItems       := TList<T>.Create;
@@ -92,14 +92,14 @@ begin
   end;
 end;
 
-destructor TGuardedIndexedList<T>.Destroy;
+destructor TBaseIndexedList<T>.Destroy;
 begin
   ReleaseOwned(FItems.ToArray);
   FItems.Free;
   inherited Destroy;
 end;
 
-function TGuardedIndexedList<T>.Contains(const Value: T): Boolean;
+function TBaseIndexedList<T>.Contains(const Value: T): Boolean;
 begin
   Lock;
   try
@@ -111,7 +111,7 @@ begin
 end;
 
 // -1 for an absent item is the Delphi convention for lists.
-function TGuardedIndexedList<T>.IndexOf(const Value: T): Integer;
+function TBaseIndexedList<T>.IndexOf(const Value: T): Integer;
 begin
   Lock;
   try
@@ -124,7 +124,7 @@ begin
   end;
 end;
 
-function TGuardedIndexedList<T>.Remove(const Value: T): Boolean;
+function TBaseIndexedList<T>.Remove(const Value: T): Boolean;
 begin
   // Declared outside the lock, so the item is not released before the lock is left.
   var Removed: T;
@@ -147,7 +147,7 @@ begin
   end;
 end;
 
-procedure TGuardedIndexedList<T>.Delete(const Index: Integer);
+procedure TBaseIndexedList<T>.Delete(const Index: Integer);
 begin
   var Removed: T;
   Lock;
@@ -162,7 +162,7 @@ begin
   ReleaseOwned([Removed]);
 end;
 
-function TGuardedIndexedList<T>.Extract(const Value: T): T;
+function TBaseIndexedList<T>.Extract(const Value: T): T;
 begin
   // Assigning Result releases what the variable of the caller held, so that happens outside the lock.
   var Extracted: T;
@@ -186,7 +186,7 @@ begin
   Result := Extracted;
 end;
 
-procedure TGuardedIndexedList<T>.Clear;
+procedure TBaseIndexedList<T>.Clear;
 begin
   const Replacement = TList<T>.Create;
 
@@ -203,27 +203,27 @@ begin
   Discarded.Free;
 end;
 
-function TGuardedIndexedList<T>.AsReadOnly: IReadOnlyList<T>;
+function TBaseIndexedList<T>.AsReadOnly: IReadOnlyList<T>;
 begin
   Result := TReadOnlyList<T>.Create(Self);
 end;
 
-function TGuardedIndexedList<T>.Snapshot: TArray<T>;
+function TBaseIndexedList<T>.Snapshot: TArray<T>;
 begin
   Result := FItems.ToArray;
 end;
 
-function TGuardedIndexedList<T>.ItemCount: Integer;
+function TBaseIndexedList<T>.ItemCount: Integer;
 begin
   Result := Integer(FItems.Count);
 end;
 
-function TGuardedIndexedList<T>.EqualityComparer: IEqualityComparer<T>;
+function TBaseIndexedList<T>.EqualityComparer: IEqualityComparer<T>;
 begin
   Result := FComparer;
 end;
 
-function TGuardedIndexedList<T>.GetItem(const Index: Integer): T;
+function TBaseIndexedList<T>.GetItem(const Index: Integer): T;
 begin
   var Item: T;
   Lock;
@@ -237,14 +237,14 @@ begin
   Result := Item;
 end;
 
-procedure TGuardedIndexedList<T>.GuardIndex(const Index: Integer);
+procedure TBaseIndexedList<T>.GuardIndex(const Index: Integer);
 begin
   const IsOutOfRange = (Index < 0) or (Index >= FItems.Count);
   if IsOutOfRange then
     raise EIndexOutOfRange.CreateFmt(IndexOutOfRangeMessage, [Index, FItems.Count]);
 end;
 
-function TGuardedIndexedList<T>.TryFindIndex(const Value: T; out Index: Integer): Boolean;
+function TBaseIndexedList<T>.TryFindIndex(const Value: T; out Index: Integer): Boolean;
 begin
   for var Position := 0 to Integer(FItems.Count) - 1 do
   begin
@@ -259,7 +259,7 @@ begin
   Result := False;
 end;
 
-procedure TGuardedIndexedList<T>.ReleaseOwned(const Items: TArray<T>);
+procedure TBaseIndexedList<T>.ReleaseOwned(const Items: TArray<T>);
 begin
   if FOwnsObjects then
   begin
@@ -267,24 +267,24 @@ begin
   end;
 end;
 
-function TGuardedIndexedList<T>.ItemAt(const Index: Integer): T;
+function TBaseIndexedList<T>.ItemAt(const Index: Integer): T;
 begin
   Result := FItems[Index];
 end;
 
-procedure TGuardedIndexedList<T>.InsertAt(const Index: Integer; const Value: T);
+procedure TBaseIndexedList<T>.InsertAt(const Index: Integer; const Value: T);
 begin
   FItems.Insert(Index, Value);
 end;
 
-function TGuardedIndexedList<T>.IsEqual(const Left: T; const Right: T): Boolean;
+function TBaseIndexedList<T>.IsEqual(const Left: T; const Right: T): Boolean;
 begin
   Result := FComparer.Equals(Left, Right);
 end;
 
-{ TGuardedList<T> }
+{ TInterfacedList<T> }
 
-function TGuardedList<T>.Add(const Value: T): Integer;
+function TInterfacedList<T>.Add(const Value: T): Integer;
 begin
   Lock;
   try
@@ -294,7 +294,7 @@ begin
   end;
 end;
 
-procedure TGuardedList<T>.AddRange(const Values: TArray<T>);
+procedure TInterfacedList<T>.AddRange(const Values: TArray<T>);
 begin
   Lock;
   try
@@ -304,7 +304,7 @@ begin
   end;
 end;
 
-procedure TGuardedList<T>.Insert(const Index: Integer; const Value: T);
+procedure TInterfacedList<T>.Insert(const Index: Integer; const Value: T);
 begin
   Lock;
   try
@@ -319,12 +319,12 @@ begin
   end;
 end;
 
-procedure TGuardedList<T>.Sort;
+procedure TInterfacedList<T>.Sort;
 begin
   Sort(TComparer<T>.Default);
 end;
 
-procedure TGuardedList<T>.Sort(const Comparer: IComparer<T>);
+procedure TInterfacedList<T>.Sort(const Comparer: IComparer<T>);
 begin
   var Order := Comparer;
   if not Assigned(Order) then
@@ -340,7 +340,7 @@ begin
   end;
 end;
 
-procedure TGuardedList<T>.SetItem(const Index: Integer; const Value: T);
+procedure TInterfacedList<T>.SetItem(const Index: Integer; const Value: T);
 begin
   var Replaced: T;
   Lock;

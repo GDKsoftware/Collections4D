@@ -8,7 +8,7 @@ uses
   Collections4D.List;
 
 type
-  TGuardedSortedList<T> = class(TGuardedIndexedList<T>, IReadOnlyCollection<T>, IReadOnlyList<T>, ISortedList<T>)
+  TInterfacedSortedList<T> = class(TBaseIndexedList<T>, IReadOnlyCollection<T>, IReadOnlyList<T>, ISortedList<T>)
   private
     FOrder: IComparer<T>;
 
@@ -30,9 +30,9 @@ type
 
 implementation
 
-{ TGuardedSortedList<T> }
+{ TInterfacedSortedList<T> }
 
-constructor TGuardedSortedList<T>.Create(const OwnsObjects: Boolean; const Comparer: IComparer<T>);
+constructor TInterfacedSortedList<T>.Create(const OwnsObjects: Boolean; const Comparer: IComparer<T>);
 begin
   inherited Create(OwnsObjects);
   FOrder := Comparer;
@@ -42,7 +42,7 @@ begin
   end;
 end;
 
-function TGuardedSortedList<T>.Add(const Value: T): Integer;
+function TInterfacedSortedList<T>.Add(const Value: T): Integer;
 begin
   Lock;
   try
@@ -52,7 +52,7 @@ begin
   end;
 end;
 
-procedure TGuardedSortedList<T>.AddRange(const Values: TArray<T>);
+procedure TInterfacedSortedList<T>.AddRange(const Values: TArray<T>);
 begin
   Lock;
   try
@@ -65,13 +65,13 @@ begin
   end;
 end;
 
-function TGuardedSortedList<T>.InsertSorted(const Value: T): Integer;
+function TInterfacedSortedList<T>.InsertSorted(const Value: T): Integer;
 begin
   Result := FindBound(Value, True);
   InsertAt(Result, Value);
 end;
 
-function TGuardedSortedList<T>.TryFindIndex(const Value: T; out Index: Integer): Boolean;
+function TInterfacedSortedList<T>.TryFindIndex(const Value: T; out Index: Integer): Boolean;
 begin
   const Start = FindBound(Value, False);
   for var Position := Start to ItemCount - 1 do
@@ -92,7 +92,7 @@ begin
   Result := False;
 end;
 
-function TGuardedSortedList<T>.FindBound(const Value: T; const AfterEqual: Boolean): Integer;
+function TInterfacedSortedList<T>.FindBound(const Value: T; const AfterEqual: Boolean): Integer;
 begin
   var Lower := 0;
   var Upper := ItemCount;
