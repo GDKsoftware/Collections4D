@@ -43,11 +43,35 @@ type
     procedure Clear_RemovesAllItems;
     [Test]
     procedure TryPop_ManyThreads_EachItemOnce;
+    [Test]
+    procedure ExtractAll_Items_InReadingOrder;
+  end;
+
+  [TestFixture]
+  [Category('Collections4D.Stack')]
+  TStackOwnershipTests = class
+  private
+    FDestroyedCount: Integer;
+
+  public
+    [Setup]
+    procedure Setup;
+    [Test]
+    procedure Pop_OwnedObject_HandsItOver;
+    [Test]
+    procedure Clear_OwnedObjects_FreesThem;
+    [Test]
+    procedure Destroy_OwnedObjects_FreesThem;
+    [Test]
+    procedure ExtractAll_OwnedObjects_HandsThemOver;
+    [Test]
+    procedure Clear_NotOwning_KeepsObjectsAlive;
   end;
 
 implementation
 
 uses
+  Collections4D.TestObjects,
   System.SysUtils,
   System.Classes,
   Collections4D.Exceptions,
@@ -236,6 +260,80 @@ begin
     const FailureMessage = Format('Value %d', [Index]);
     Assert.AreEqual(1, Seen[Index], FailureMessage);
   end;
+end;
+
+procedure TStackTests.ExtractAll_Items_InReadingOrder;
+begin
+  PushNumbers;
+
+  const Extracted = FStack.ExtractAll;
+
+  Assert.IsTrue(FStack.IsEmpty);
+  Assert.AreEqual<NativeInt>(3, Length(Extracted));
+  Assert.AreEqual(3, Extracted[0]);
+  Assert.AreEqual(1, Extracted[2]);
+end;
+
+{ TStackOwnershipTests }
+
+procedure TStackOwnershipTests.Setup;
+begin
+  FDestroyedCount := 0;
+end;
+
+procedure TStackOwnershipTests.Pop_OwnedObject_HandsItOver;
+begin
+  const Objects = TCollections.NewObjectStack<TTrackedObject>;
+  Objects.Push(TTrackedObject.Create(@FDestroyedCount));
+
+  const Taken = Objects.Pop;
+
+  Assert.AreEqual(0, FDestroyedCount);
+  Taken.Free;
+end;
+
+procedure TStackOwnershipTests.Clear_OwnedObjects_FreesThem;
+begin
+  const Objects = TCollections.NewObjectStack<TTrackedObject>;
+  Objects.Push(TTrackedObject.Create(@FDestroyedCount));
+  Objects.Push(TTrackedObject.Create(@FDestroyedCount));
+
+  Objects.Clear;
+
+  Assert.AreEqual(2, FDestroyedCount);
+end;
+
+procedure TStackOwnershipTests.Destroy_OwnedObjects_FreesThem;
+begin
+  var Objects := TCollections.NewObjectStack<TTrackedObject>;
+  Objects.Push(TTrackedObject.Create(@FDestroyedCount));
+
+  Objects := nil;
+
+  Assert.AreEqual(1, FDestroyedCount);
+end;
+
+procedure TStackOwnershipTests.ExtractAll_OwnedObjects_HandsThemOver;
+begin
+  const Objects = TCollections.NewObjectStack<TTrackedObject>;
+  Objects.Push(TTrackedObject.Create(@FDestroyedCount));
+
+  const Extracted = Objects.ExtractAll;
+
+  Assert.AreEqual(0, FDestroyedCount);
+  Extracted[0].Free;
+end;
+
+procedure TStackOwnershipTests.Clear_NotOwning_KeepsObjectsAlive;
+begin
+  const Objects = TCollections.NewStack<TTrackedObject>;
+  const Element = TTrackedObject.Create(@FDestroyedCount);
+  Objects.Push(Element);
+
+  Objects.Clear;
+
+  Assert.AreEqual(0, FDestroyedCount);
+  Element.Free;
 end;
 
 end.

@@ -129,6 +129,20 @@ type
 
     [Test]
     procedure Zip_UnequalLengths_StopsAtShortest;
+    [Test]
+    procedure Select_OtherType_KeepsOrder;
+    [Test]
+    procedure Select_Empty_ReturnsEmpty;
+    [Test]
+    procedure ToList_Query_KeepsOrder;
+    [Test]
+    procedure ToSet_Duplicates_OccurOnce;
+    [Test]
+    procedure ToSet_Comparer_IsUsed;
+    [Test]
+    procedure ToMultiMap_Key_GroupsInOrder;
+    [Test]
+    procedure ToMultiMap_Comparer_IsUsed;
   end;
 
 implementation
@@ -649,6 +663,92 @@ begin
   Assert.AreEqual(2, Actual.Count);
   Assert.AreEqual(2, Actual.ElementAt(1).Key);
   Assert.AreEqual('b', Actual.ElementAt(1).Value);
+end;
+
+procedure TQueryTests.Select_OtherType_KeepsOrder;
+begin
+  const Source = Numbers([3, 1, 2]);
+
+  const Actual = TQuery.Select<Integer, string>(Source,
+    function(Number: Integer): string
+    begin
+      Result := Format('<%d>', [Number]);
+    end);
+
+  Assert.AreEqual(3, Actual.Count);
+  Assert.AreEqual('<3>', Actual.First);
+  Assert.AreEqual('<2>', Actual.Last);
+end;
+
+procedure TQueryTests.Select_Empty_ReturnsEmpty;
+begin
+  const Actual = TQuery.Select<Integer, string>(Numbers([]),
+    function(Number: Integer): string
+    begin
+      Result := Number.ToString;
+    end);
+
+  Assert.IsTrue(Actual.IsEmpty);
+end;
+
+procedure TQueryTests.ToList_Query_KeepsOrder;
+begin
+  const Source = Numbers([3, 1, 3]);
+
+  const Actual = TQuery.ToList<Integer>(Source);
+
+  Assert.AreEqual(3, Actual.Count);
+  Assert.AreEqual(1, Actual[1]);
+end;
+
+procedure TQueryTests.ToSet_Duplicates_OccurOnce;
+begin
+  const Source = Numbers([3, 1, 3]);
+
+  const Actual = TQuery.ToSet<Integer>(Source);
+
+  Assert.AreEqual(2, Actual.Count);
+  Assert.IsTrue(Actual.Contains(3));
+end;
+
+procedure TQueryTests.ToSet_Comparer_IsUsed;
+begin
+  const Source = TQuery.From<string>(['bob', 'BOB']);
+
+  const Actual = TQuery.ToSet<string>(Source, TIStringComparer.Ordinal);
+
+  Assert.AreEqual(1, Actual.Count);
+end;
+
+procedure TQueryTests.ToMultiMap_Key_GroupsInOrder;
+begin
+  const Source = Numbers([1, 2, 3, 4, 5]);
+
+  const Actual = TQuery.ToMultiMap<Boolean, Integer>(Source,
+    function(Number: Integer): Boolean
+    begin
+      Result := Odd(Number);
+    end);
+
+  const OddNumbers = Actual[True];
+  Assert.AreEqual<NativeInt>(3, Length(OddNumbers));
+  Assert.AreEqual(1, OddNumbers[0]);
+  Assert.AreEqual(5, OddNumbers[2]);
+  Assert.AreEqual(5, Actual.Count);
+end;
+
+procedure TQueryTests.ToMultiMap_Comparer_IsUsed;
+begin
+  const Source = TQuery.From<string>(['bob', 'BOB']);
+
+  const Actual = TQuery.ToMultiMap<string, string>(Source,
+    function(Name: string): string
+    begin
+      Result := Name;
+    end,
+    TIStringComparer.Ordinal);
+
+  Assert.AreEqual<NativeInt>(2, Length(Actual['Bob']));
 end;
 
 end.

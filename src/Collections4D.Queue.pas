@@ -11,13 +11,18 @@ type
   TInterfacedQueue<T> = class(TBaseCollection<T>, IQueue<T>)
   private
     FItems: TQueue<T>;
+    FOwnsObjects: Boolean;
+
+    procedure ReleaseOwned(const Items: TArray<T>);
 
   protected
     function Snapshot: TArray<T>; override;
+    function DetachAll: TArray<T>; override;
     function ItemCount: Integer; override;
 
   public
-    constructor Create;
+    // Only objects can be owned.
+    constructor Create(const OwnsObjects: Boolean);
     destructor Destroy; override;
 
     procedure Enqueue(const Value: T);
@@ -38,14 +43,16 @@ uses
 
 { TInterfacedQueue<T> }
 
-constructor TInterfacedQueue<T>.Create;
+constructor TInterfacedQueue<T>.Create(const OwnsObjects: Boolean);
 begin
   inherited Create;
-  FItems := TQueue<T>.Create;
+  FItems       := TQueue<T>.Create;
+  FOwnsObjects := OwnsObjects;
 end;
 
 destructor TInterfacedQueue<T>.Destroy;
 begin
+  ReleaseOwned(FItems.ToArray);
   FItems.Free;
   inherited Destroy;
 end;
@@ -108,26 +115,29 @@ begin
   end;
 end;
 
-// The items are released outside the lock: releasing an interface can run code of the caller.
 procedure TInterfacedQueue<T>.Clear;
 begin
-  const Replacement = TQueue<T>.Create;
+  const Discarded = ExtractAll;
+  ReleaseOwned(Discarded);
+end;
 
-  var Discarded: TQueue<T>;
-  Lock;
-  try
-    Discarded := FItems;
-    FItems    := Replacement;
-  finally
-    Unlock;
+procedure TInterfacedQueue<T>.ReleaseOwned(const Items: TArray<T>);
+begin
+  if FOwnsObjects then
+  begin
+    ReleaseItems(Items);
   end;
-
-  Discarded.Free;
 end;
 
 function TInterfacedQueue<T>.Snapshot: TArray<T>;
 begin
   Result := FItems.ToArray;
+end;
+
+function TInterfacedQueue<T>.DetachAll: TArray<T>;
+begin
+  Result := Snapshot;
+  FItems.Clear;
 end;
 
 function TInterfacedQueue<T>.ItemCount: Integer;

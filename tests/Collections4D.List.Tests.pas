@@ -75,6 +75,20 @@ type
     procedure AsReadOnly_CastToList_Fails;
     [Test]
     procedure Add_ManyThreads_LosesNothing;
+    [Test]
+    procedure RemoveAll_Matches_KeepsOrderOfOthers;
+    [Test]
+    procedure RemoveAll_NoMatch_ReturnsZero;
+    [Test]
+    procedure RemoveAll_ListChangedMeanwhile_KeepsAddedItems;
+    [Test]
+    procedure RemoveAll_CustomComparer_RemovesOnlyMatches;
+    [Test]
+    procedure RemoveAll_NaN_IsRemoved;
+    [Test]
+    procedure ExtractAll_Items_EmptiesList;
+    [Test]
+    procedure ExtractAll_ManyThreads_LosesNothing;
   end;
 
   [TestFixture]
@@ -112,6 +126,14 @@ type
     procedure OwnedObjects_Leaving_AreFreedOutsideLock;
     [Test]
     procedure Interfaces_Leaving_AreReleasedOutsideLock;
+    [Test]
+    procedure RemoveAll_OwnedObjects_FreesOnlyMatches;
+    [Test]
+    procedure RemoveAll_Interfaces_AreReleasedOutsideLock;
+    [Test]
+    procedure ExtractAll_OwnedObjects_HandsThemOver;
+    [Test]
+    procedure SetItem_ManyThreadsOwned_FreesEachOnce;
   end;
 
 implementation
@@ -519,6 +541,135 @@ begin
   end;
 end;
 
+procedure TListTests.RemoveAll_Matches_KeepsOrderOfOthers;
+begin
+  const Numbers = TCollections.NewList<Integer>;
+  Numbers.AddRange([5, 2, 8, 2, 9]);
+
+  const RemovedCount = Numbers.RemoveAll(
+    function(Number: Integer): Boolean
+    begin
+      Result := (Number = 2);
+    end);
+
+  Assert.AreEqual(2, RemovedCount);
+  Assert.AreEqual(3, Numbers.Count);
+  Assert.AreEqual(5, Numbers[0]);
+  Assert.AreEqual(8, Numbers[1]);
+  Assert.AreEqual(9, Numbers[2]);
+end;
+
+procedure TListTests.RemoveAll_NoMatch_ReturnsZero;
+begin
+  const Numbers = TCollections.NewList<Integer>;
+  Numbers.Add(1);
+
+  const RemovedCount = Numbers.RemoveAll(
+    function(Number: Integer): Boolean
+    begin
+      Result := False;
+    end);
+
+  Assert.AreEqual(0, RemovedCount);
+  Assert.AreEqual(1, Numbers.Count);
+end;
+
+procedure TListTests.RemoveAll_ListChangedMeanwhile_KeepsAddedItems;
+begin
+  const Numbers = TCollections.NewList<Integer>;
+  Numbers.AddRange([1, 2]);
+
+  // The predicate changes the list, which is what another thread could do at that moment.
+  const RemovedCount = Numbers.RemoveAll(
+    function(Number: Integer): Boolean
+    begin
+      Numbers.Insert(0, Number + 10);
+      Result := True;
+    end);
+
+  Assert.AreEqual(2, RemovedCount);
+  Assert.AreEqual(2, Numbers.Count);
+  Assert.AreEqual(12, Numbers[0]);
+  Assert.AreEqual(11, Numbers[1]);
+end;
+
+procedure TListTests.RemoveAll_CustomComparer_RemovesOnlyMatches;
+begin
+  const Names = TCollections.NewList<string>(TIStringComparer.Ordinal);
+  Names.AddRange(['bob', 'BOB']);
+
+  Names.RemoveAll(
+    function(Name: string): Boolean
+    begin
+      Result := (Name = 'BOB');
+    end);
+
+  Assert.AreEqual(1, Names.Count);
+  Assert.AreEqual('bob', Names[0]);
+end;
+
+procedure TListTests.RemoveAll_NaN_IsRemoved;
+begin
+  const Values = TCollections.NewList<Double>;
+  Values.AddRange([1.5, Double.NaN]);
+
+  const RemovedCount = Values.RemoveAll(
+    function(Value: Double): Boolean
+    begin
+      Result := Value.IsNan;
+    end);
+
+  Assert.AreEqual(1, RemovedCount);
+  Assert.AreEqual(1, Values.Count);
+end;
+
+procedure TListTests.ExtractAll_Items_EmptiesList;
+begin
+  const Numbers = TCollections.NewList<Integer>;
+  Numbers.AddRange([3, 1, 2]);
+
+  const Extracted = Numbers.ExtractAll;
+
+  Assert.IsTrue(Numbers.IsEmpty);
+  Assert.AreEqual<NativeInt>(3, Length(Extracted));
+  Assert.AreEqual(3, Extracted[0]);
+  Assert.AreEqual(2, Extracted[2]);
+end;
+
+procedure TListTests.ExtractAll_ManyThreads_LosesNothing;
+const
+  WriterCount = 4;
+  ItemsPerWriter = 10000;
+begin
+  const Numbers = TCollections.NewList<Integer>;
+  var FinishedWriters := 0;
+  var Collected: NativeInt := 0;
+
+  TTestThreads.Run(WriterCount + 1,
+    procedure(ThreadIndex: Integer)
+    begin
+      const IsWriter = (ThreadIndex < WriterCount);
+      if IsWriter then
+      begin
+        for var Number := 1 to ItemsPerWriter do
+        begin
+          Numbers.Add(Number);
+        end;
+        AtomicIncrement(FinishedWriters);
+      end
+      else
+      begin
+        while AtomicCmpExchange(FinishedWriters, 0, 0) < WriterCount do
+        begin
+          Inc(Collected, Length(Numbers.ExtractAll));
+        end;
+      end;
+    end);
+
+  Inc(Collected, Numbers.Count);
+  Assert.AreEqual<NativeInt>(WriterCount * ItemsPerWriter, Collected);
+end;
+
 { TListOwnershipTests }
 
 procedure TListOwnershipTests.Setup;
@@ -683,6 +834,83 @@ begin
   List.Clear;
 
   Assert.AreEqual(3, FDestroyedCount);
+end;
+
+procedure TListOwnershipTests.RemoveAll_OwnedObjects_FreesOnlyMatches;
+begin
+  const Objects = TCollections.NewObjectList<TTrackedObject>;
+  const Unwanted = TTrackedObject.Create(@FDestroyedCount);
+  Objects.Add(Unwanted);
+  Objects.Add(TTrackedObject.Create(@FDestroyedCount));
+
+  Objects.RemoveAll(
+    function(Element: TTrackedObject): Boolean
+    begin
+      Result := (Element = Unwanted);
+    end);
+
+  Assert.AreEqual(1, FDestroyedCount);
+  Assert.AreEqual(1, Objects.Count);
+end;
+
+procedure TListOwnershipTests.RemoveAll_Interfaces_AreReleasedOutsideLock;
+begin
+  const Interfaces = TCollections.NewList<IInterface>;
+  const Probe = CreateLockProbe(
+    function: Integer
+    begin
+      Result := Interfaces.Count;
+    end);
+  AddProbe(Interfaces, Probe);
+  AddProbe(Interfaces, Probe);
+
+  Interfaces.RemoveAll(
+    function(Element: IInterface): Boolean
+    begin
+      Result := True;
+    end);
+
+  Assert.AreEqual(2, FDestroyedCount);
+end;
+
+procedure TListOwnershipTests.ExtractAll_OwnedObjects_HandsThemOver;
+begin
+  const Objects = TCollections.NewObjectList<TTrackedObject>;
+  Objects.Add(TTrackedObject.Create(@FDestroyedCount));
+
+  const Extracted = Objects.ExtractAll;
+
+  Assert.IsTrue(Objects.IsEmpty);
+  Assert.AreEqual(0, FDestroyedCount);
+  Extracted[0].Free;
+end;
+
+procedure TListOwnershipTests.SetItem_ManyThreadsOwned_FreesEachOnce;
+const
+  ThreadCount = 8;
+  RoundCount = 5000;
+begin
+  const Objects = TCollections.NewObjectList<TTrackedObject>;
+  Objects.Add(nil);
+  var CreatedCount := 0;
+  var DestroyedCounts: TArray<Integer>;
+  SetLength(DestroyedCounts, ThreadCount * RoundCount);
+
+  TTestThreads.Run(ThreadCount,
+    procedure(ThreadIndex: Integer)
+    begin
+      for var Round := 1 to RoundCount do
+      begin
+        const Element = TTrackedObject.Create(@DestroyedCounts[AtomicIncrement(CreatedCount) - 1]);
+        Objects[0] := Element;
+      end;
+    end);
+  Objects.Clear;
+
+  for var DestroyedCount in DestroyedCounts do
+  begin
+    Assert.AreEqual(1, DestroyedCount);
+  end;
 end;
 
 end.

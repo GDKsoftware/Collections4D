@@ -7,7 +7,7 @@
 | File | Contents |
 |---|---|
 | [Collections4D.Query.pas](../src/Collections4D.Query.pas) | `TQuery<T>`, the query itself |
-| [Collections4D.Query.Factory.pas](../src/Collections4D.Query.Factory.pas) | `TQuery`, which starts a query or makes a dictionary |
+| [Collections4D.Query.Factory.pas](../src/Collections4D.Query.Factory.pas) | `TQuery`, which starts a query, converts items or makes a collection |
 | [Collections4D.Enumerator.pas](../src/Collections4D.Enumerator.pas) | `TSnapshotEnumerator<T>`, for `for..in` |
 | [Collections4D.Exceptions.pas](../src/Collections4D.Exceptions.pas) | The exceptions |
 
@@ -116,6 +116,10 @@ The functions for the first, last and single item can also search. You then give
 | `Range` | A row of numbers: the first number and how many you want. | `const OneToFive = TQuery.Range(1, 5);` |
 | `Repeated` | The same value several times. | `const Zeros = TQuery.Repeated<Integer>(0, 3);` |
 | `Zip` | Makes pairs from two queries. It stops at the end of the shortest one. | `const Pairs = TQuery.Zip<Integer, Integer>(Numbers, Others);` |
+| `Select` | Makes a new query with the result of your function for each item. The items may get another type. | `const Texts = TQuery.Select<Integer, string>(Numbers, function(Number: Integer): string begin Result := IntToStr(Number); end);` |
+| `ToList` | Makes a list from a query. | `const List = TQuery.ToList<Integer>(Numbers);` |
+| `ToSet` | Makes a set from a query, so every value occurs once. You can add your own comparer. | `const UniqueNumbers = TQuery.ToSet<Integer>(Numbers);` |
+| `ToMultiMap` | Groups the items. Your function returns the key of each item. | `const ByParity = TQuery.ToMultiMap<Boolean, Integer>(Numbers, function(Number: Integer): Boolean begin Result := Odd(Number); end);` |
 | `ToDictionary` | Makes a dictionary from a query. Your function returns the key of each item. Raises `EDuplicateKey` when a key occurs twice. | `const ByText = TQuery.ToDictionary<string, Integer>(Others, function(Number: Integer): string begin Result := IntToStr(Number); end);` |
 
-A query of objects does not own them, and neither does the dictionary from `ToDictionary`. When the collection frees an object, the query still refers to it.
+A query of objects does not own them, and neither do the collections that you make from it. When the collection frees an object, the query still refers to it.

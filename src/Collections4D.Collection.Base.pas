@@ -20,8 +20,10 @@ type
     procedure Lock;
     procedure Unlock;
 
-    // Both are called inside the lock. Snapshot returns a new array that the collection does not change afterwards.
+    // All three are called inside the lock. Snapshot returns a new array that the collection does not change afterwards.
     function Snapshot: TArray<T>; virtual; abstract;
+    // Empties the collection and hands out what Snapshot would return, so nothing is released inside the lock.
+    function DetachAll: TArray<T>; virtual; abstract;
     function ItemCount: Integer; virtual; abstract;
 
     function EqualityComparer: IEqualityComparer<T>; virtual;
@@ -40,6 +42,7 @@ type
 
     function Contains(const Value: T): Boolean; virtual;
     function ToArray: TArray<T>;
+    function ExtractAll: TArray<T>;
     function Query: TQuery<T>;
     function GetEnumerator: TSnapshotEnumerator<T>;
 
@@ -50,6 +53,7 @@ type
 implementation
 
 uses
+  System.SysUtils,
   System.Rtti;
 
 { TBaseCollection<T> }
@@ -75,13 +79,9 @@ end;
 
 class function TBaseCollection<T>.IsSameInstance<U>(const Left: U; const Right: U): Boolean;
 begin
+  // Compares only the references: another thread may have freed an object already, and TValue would read it.
   const HoldsObjects = (GetTypeKind(U) = tkClass);
-  if not HoldsObjects then
-    Exit(False);
-
-  const LeftValue = TValue.From<U>(Left);
-  const RightValue = TValue.From<U>(Right);
-  Result := (LeftValue.AsObject = RightValue.AsObject);
+  Result := HoldsObjects and CompareMem(@Left, @Right, SizeOf(U));
 end;
 
 constructor TBaseCollection<T>.Create;
@@ -105,6 +105,20 @@ end;
 function TBaseCollection<T>.ToArray: TArray<T>;
 begin
   Result := TakeSnapshot;
+end;
+
+function TBaseCollection<T>.ExtractAll: TArray<T>;
+begin
+  // Assigning Result releases what the variable of the caller held, so that happens outside the lock.
+  var Extracted: TArray<T>;
+  Lock;
+  try
+    Extracted := DetachAll;
+  finally
+    Unlock;
+  end;
+
+  Result := Extracted;
 end;
 
 function TBaseCollection<T>.Query: TQuery<T>;

@@ -93,6 +93,42 @@ type
     procedure ForIn_RemoveInsideLoop_IteratesSnapshot;
     [Test]
     procedure Mixed_ManyThreads_EndsExact;
+    [Test]
+    procedure AddOrUpdate_AbsentKey_StoresNewValue;
+    [Test]
+    procedure AddOrUpdate_PresentKey_StoresUpdate;
+    [Test]
+    procedure AddOrUpdate_ChangedMeanwhile_UpdatesNewestValue;
+    [Test]
+    procedure AddOrUpdate_RemovedMeanwhile_StoresNewValue;
+    [Test]
+    procedure AddOrUpdate_OtherKeyChangedMeanwhile_RunsOnce;
+    [Test]
+    procedure AddOrUpdate_OtherOwnedObject_FreesOldAndUnusedNew;
+    [Test]
+    procedure AddOrUpdate_SameOwnedObject_IsKept;
+    [Test]
+    procedure AddOrUpdate_RetryOwned_FreesSurplus;
+    [Test]
+    procedure AddOrUpdate_UpdateRaises_KeepsOldAndFreesNew;
+    [Test]
+    procedure AddOrUpdate_ManyThreads_CountsExactly;
+    [Test]
+    procedure RemoveAll_Matches_AreRemoved;
+    [Test]
+    procedure RemoveAll_ReplacedMeanwhile_KeepsNewValue;
+    [Test]
+    procedure RemoveAll_OwnedValues_FreesThem;
+    [Test]
+    procedure RemoveAll_Interfaces_AreReleasedOutsideLock;
+    [Test]
+    procedure ExtractAll_OwnedValues_HandsThemOver;
+    [Test]
+    procedure AddOrUpdate_RemovedMeanwhile_KeepsArgumentAlive;
+    [Test]
+    procedure AddOrUpdate_ManyThreadsOwned_FreesEachOnce;
+    [Test]
+    procedure AddOrSet_ManyThreadsOwned_FreesEachOnce;
   end;
 
   [TestFixture]
@@ -664,6 +700,364 @@ begin
     end);
 
   Assert.AreEqual(KeyCount, Counters.Count);
+end;
+
+procedure TDictionaryContractTests.AddOrUpdate_AbsentKey_StoresNewValue;
+begin
+  const Counters = CreateCounters;
+
+  const Stored = Counters.AddOrUpdate(1, 5,
+    function(Current: Integer): Integer
+    begin
+      Result := Current + 1;
+    end);
+
+  Assert.AreEqual(5, Stored);
+  Assert.AreEqual(5, Counters[1]);
+end;
+
+procedure TDictionaryContractTests.AddOrUpdate_PresentKey_StoresUpdate;
+begin
+  const Counters = CreateCounters;
+  Counters.Add(1, 5);
+
+  const Stored = Counters.AddOrUpdate(1, 100,
+    function(Current: Integer): Integer
+    begin
+      Result := Current + 1;
+    end);
+
+  Assert.AreEqual(6, Stored);
+  Assert.AreEqual(6, Counters[1]);
+  Assert.AreEqual(1, Counters.Count);
+end;
+
+procedure TDictionaryContractTests.AddOrUpdate_ChangedMeanwhile_UpdatesNewestValue;
+begin
+  const Counters = CreateCounters;
+  Counters.Add(1, 5);
+  var Calls := 0;
+
+  // The update stores a value itself, which is what another thread could do at that moment.
+  Counters.AddOrUpdate(1, 100,
+    function(Current: Integer): Integer
+    begin
+      Inc(Calls);
+      if Calls = 1 then
+      begin
+        Counters[1] := 50;
+      end;
+      Result := Current + 1;
+    end);
+
+  Assert.AreEqual(2, Calls);
+  Assert.AreEqual(51, Counters[1]);
+end;
+
+procedure TDictionaryContractTests.AddOrUpdate_RemovedMeanwhile_StoresNewValue;
+begin
+  const Counters = CreateCounters;
+  Counters.Add(1, 5);
+
+  Counters.AddOrUpdate(1, 100,
+    function(Current: Integer): Integer
+    begin
+      Counters.Remove(1);
+      Result := Current + 1;
+    end);
+
+  Assert.AreEqual(100, Counters[1]);
+end;
+
+procedure TDictionaryContractTests.AddOrUpdate_OtherKeyChangedMeanwhile_RunsOnce;
+begin
+  const Counters = CreateCounters;
+  Counters.Add(1, 5);
+  var Calls := 0;
+
+  Counters.AddOrUpdate(1, 100,
+    function(Current: Integer): Integer
+    begin
+      Inc(Calls);
+      Counters[2] := Calls;
+      Result := Current + 1;
+    end);
+
+  Assert.AreEqual(1, Calls);
+  Assert.AreEqual(6, Counters[1]);
+end;
+
+procedure TDictionaryContractTests.AddOrUpdate_OtherOwnedObject_FreesOldAndUnusedNew;
+begin
+  const Objects = CreateObjects;
+  Objects.Add(1, TTrackedObject.Create(@FDestroyedCount));
+  const Replacement = TTrackedObject.Create(@FDestroyedCount);
+
+  const Stored = Objects.AddOrUpdate(1, TTrackedObject.Create(@FDestroyedCount),
+    function(Current: TTrackedObject): TTrackedObject
+    begin
+      Result := Replacement;
+    end);
+
+  Assert.IsTrue(Stored = Replacement);
+  Assert.AreEqual(2, FDestroyedCount);
+end;
+
+procedure TDictionaryContractTests.AddOrUpdate_SameOwnedObject_IsKept;
+begin
+  const Objects = CreateObjects;
+  const Element = TTrackedObject.Create(@FDestroyedCount);
+  Objects.Add(1, Element);
+
+  const Stored = Objects.AddOrUpdate(1, nil,
+    function(Current: TTrackedObject): TTrackedObject
+    begin
+      Result := Current;
+    end);
+
+  Assert.IsTrue(Stored = Element);
+  Assert.AreEqual(0, FDestroyedCount);
+end;
+
+procedure TDictionaryContractTests.AddOrUpdate_RetryOwned_FreesSurplus;
+begin
+  const Objects = CreateObjects;
+  Objects.Add(1, TTrackedObject.Create(@FDestroyedCount));
+  var Calls := 0;
+
+  Objects.AddOrUpdate(1, nil,
+    function(Current: TTrackedObject): TTrackedObject
+    begin
+      Inc(Calls);
+      if Calls = 1 then
+      begin
+        Objects[1] := TTrackedObject.Create(@FDestroyedCount);
+      end;
+      Result := TTrackedObject.Create(@FDestroyedCount);
+    end);
+
+  // Four objects were made: the first, the one stored meanwhile, the surplus and the one that stays.
+  Assert.AreEqual(2, Calls);
+  Assert.AreEqual(3, FDestroyedCount);
+end;
+
+procedure TDictionaryContractTests.AddOrUpdate_UpdateRaises_KeepsOldAndFreesNew;
+begin
+  const Objects = CreateObjects;
+  const Element = TTrackedObject.Create(@FDestroyedCount);
+  Objects.Add(1, Element);
+
+  Assert.WillRaise(
+    procedure
+    begin
+      Objects.AddOrUpdate(1, TTrackedObject.Create(@FDestroyedCount),
+        function(Current: TTrackedObject): TTrackedObject
+        begin
+          raise EInvalidOpException.Create('No update');
+        end);
+    end,
+    EInvalidOpException);
+
+  Assert.IsTrue(Objects[1] = Element);
+  Assert.AreEqual(1, FDestroyedCount);
+end;
+
+procedure TDictionaryContractTests.AddOrUpdate_ManyThreads_CountsExactly;
+const
+  ThreadCount = 8;
+  RoundCount = 2000;
+  KeyCount = 4;
+begin
+  const Counters = CreateCounters;
+
+  TTestThreads.Run(ThreadCount,
+    procedure(ThreadIndex: Integer)
+    begin
+      for var Round := 0 to RoundCount - 1 do
+      begin
+        Counters.AddOrUpdate(Round mod KeyCount, 1,
+          function(Current: Integer): Integer
+          begin
+            Result := Current + 1;
+          end);
+      end;
+    end);
+
+  Assert.AreEqual(KeyCount, Counters.Count);
+  for var Pair in Counters do
+  begin
+    Assert.AreEqual(ThreadCount * RoundCount div KeyCount, Pair.Value);
+  end;
+end;
+
+procedure TDictionaryContractTests.RemoveAll_Matches_AreRemoved;
+begin
+  const Counters = CreateCounters;
+  for var Key := 1 to 6 do
+  begin
+    Counters.Add(Key, Key * 10);
+  end;
+
+  const RemovedCount = Counters.RemoveAll(
+    function(Pair: TPair<Integer, Integer>): Boolean
+    begin
+      Result := Odd(Pair.Key) or (Pair.Value = 60);
+    end);
+
+  Assert.AreEqual(4, RemovedCount);
+  Assert.AreEqual(2, Counters.Count);
+  Assert.AreEqual(20, Counters[2]);
+  Assert.AreEqual(40, Counters[4]);
+end;
+
+procedure TDictionaryContractTests.RemoveAll_ReplacedMeanwhile_KeepsNewValue;
+begin
+  const Counters = CreateCounters;
+  Counters.Add(1, 10);
+  Counters.Add(2, 20);
+
+  const RemovedCount = Counters.RemoveAll(
+    function(Pair: TPair<Integer, Integer>): Boolean
+    begin
+      Counters[1] := 11;
+      Result := True;
+    end);
+
+  Assert.AreEqual(1, RemovedCount);
+  Assert.AreEqual(11, Counters[1]);
+end;
+
+procedure TDictionaryContractTests.RemoveAll_OwnedValues_FreesThem;
+begin
+  const Objects = CreateObjects;
+  Objects.Add(1, TTrackedObject.Create(@FDestroyedCount));
+  Objects.Add(2, TTrackedObject.Create(@FDestroyedCount));
+
+  Objects.RemoveAll(
+    function(Pair: TPair<Integer, TTrackedObject>): Boolean
+    begin
+      Result := (Pair.Key = 1);
+    end);
+
+  Assert.AreEqual(1, FDestroyedCount);
+  Assert.IsTrue(Objects.ContainsKey(2));
+end;
+
+procedure TDictionaryContractTests.RemoveAll_Interfaces_AreReleasedOutsideLock;
+begin
+  const Interfaces = CreateInterfaces;
+  const Probe = CreateLockProbe(
+    function: Integer
+    begin
+      Result := Interfaces.Count;
+    end);
+  AddProbe(Interfaces, 1, Probe);
+  AddProbe(Interfaces, 2, Probe);
+
+  Interfaces.RemoveAll(
+    function(Pair: TPair<Integer, IInterface>): Boolean
+    begin
+      Result := True;
+    end);
+
+  Assert.AreEqual(2, FDestroyedCount);
+end;
+
+procedure TDictionaryContractTests.ExtractAll_OwnedValues_HandsThemOver;
+begin
+  const Objects = CreateObjects;
+  Objects.Add(1, TTrackedObject.Create(@FDestroyedCount));
+
+  const Extracted = Objects.ExtractAll;
+
+  Assert.IsTrue(Objects.IsEmpty);
+  Assert.AreEqual(0, FDestroyedCount);
+  Assert.AreEqual<NativeInt>(1, Length(Extracted));
+  Assert.AreEqual(1, Extracted[0].Key);
+  Extracted[0].Value.Free;
+end;
+
+procedure TDictionaryContractTests.AddOrUpdate_RemovedMeanwhile_KeepsArgumentAlive;
+begin
+  const Objects = CreateObjects;
+  Objects.Add(1, TTrackedObject.Create(@FDestroyedCount));
+  var DestroyedInside := -1;
+
+  Objects.AddOrUpdate(1, nil,
+    function(Current: TTrackedObject): TTrackedObject
+    begin
+      Objects.Remove(1);
+      DestroyedInside := FDestroyedCount;
+      Result := Current;
+    end);
+
+  Assert.AreEqual(0, DestroyedInside);
+  Assert.AreEqual(1, FDestroyedCount);
+  Assert.IsNull(Objects[1]);
+end;
+
+procedure TDictionaryContractTests.AddOrUpdate_ManyThreadsOwned_FreesEachOnce;
+const
+  ThreadCount = 8;
+  RoundCount = 2000;
+begin
+  const Objects = CreateObjects;
+  var CreatedCount := 0;
+  var DestroyedCounts: TArray<Integer>;
+  SetLength(DestroyedCounts, ThreadCount * RoundCount);
+
+  // Each object counts its own destruction, so freeing one twice shows as well.
+  TTestThreads.Run(ThreadCount,
+    procedure(ThreadIndex: Integer)
+    begin
+      for var Round := 1 to RoundCount do
+      begin
+        const FirstObject = TTrackedObject.Create(@DestroyedCounts[AtomicIncrement(CreatedCount) - 1]);
+        const IsRemover = (Round mod 50 = 0);
+        if IsRemover then
+        begin
+          Objects.Remove(1);
+        end;
+        Objects.AddOrUpdate(1, FirstObject,
+          function(Current: TTrackedObject): TTrackedObject
+          begin
+            Result := FirstObject;
+          end);
+      end;
+    end);
+  Objects.Clear;
+
+  for var Index := 0 to CreatedCount - 1 do
+  begin
+    Assert.AreEqual(1, DestroyedCounts[Index]);
+  end;
+end;
+
+procedure TDictionaryContractTests.AddOrSet_ManyThreadsOwned_FreesEachOnce;
+const
+  ThreadCount = 8;
+  RoundCount = 5000;
+begin
+  const Objects = CreateObjects;
+  var CreatedCount := 0;
+  var DestroyedCounts: TArray<Integer>;
+  SetLength(DestroyedCounts, ThreadCount * RoundCount);
+
+  TTestThreads.Run(ThreadCount,
+    procedure(ThreadIndex: Integer)
+    begin
+      for var Round := 1 to RoundCount do
+      begin
+        const Element = TTrackedObject.Create(@DestroyedCounts[AtomicIncrement(CreatedCount) - 1]);
+        Objects.AddOrSet(1, Element);
+      end;
+    end);
+  Objects.Clear;
+
+  for var DestroyedCount in DestroyedCounts do
+  begin
+    Assert.AreEqual(1, DestroyedCount);
+  end;
 end;
 
 { TDictionaryTests }

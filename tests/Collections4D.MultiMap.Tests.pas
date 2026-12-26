@@ -77,11 +77,22 @@ type
     procedure KeyLeaving_IsReleasedOutsideLock;
     [Test]
     procedure Add_ManyThreads_LosesNothing;
+    [Test]
+    procedure Extract_OwnedValue_KeepsItAlive;
+    [Test]
+    procedure Extract_UnknownValue_RaisesKeyNotFound;
+    [Test]
+    procedure ExtractKey_OwnedValues_HandsThemOver;
+    [Test]
+    procedure ExtractKey_UnknownKey_ReturnsEmpty;
+    [Test]
+    procedure ExtractAll_OwnedValues_HandsThemOver;
   end;
 
 implementation
 
 uses
+  Collections4D.Exceptions,
   System.Generics.Collections,
   Collections4D.Factory,
   Collections4D.TestThreads,
@@ -507,6 +518,79 @@ begin
   for var Key := 0 to KeyCount - 1 do
   begin
     Assert.AreEqual(ThreadCount * ValuesPerThread div KeyCount, Integer(Length(Map[Key])));
+  end;
+end;
+
+procedure TMultiMapTests.Extract_OwnedValue_KeepsItAlive;
+begin
+  const Map = TCollections.NewObjectMultiMap<Integer, TTrackedObject>;
+  const Element = TTrackedObject.Create(@FDestroyedCount);
+  Map.Add(1, Element);
+
+  const Extracted = Map.Extract(1, Element);
+
+  Assert.IsTrue(Extracted = Element);
+  Assert.IsFalse(Map.ContainsKey(1));
+  Assert.AreEqual(0, FDestroyedCount);
+  Extracted.Free;
+end;
+
+procedure TMultiMapTests.Extract_UnknownValue_RaisesKeyNotFound;
+begin
+  const Map = TCollections.NewMultiMap<Integer, string>;
+  Map.Add(1, 'one');
+
+  Assert.WillRaise(
+    procedure
+    begin
+      Map.Extract(1, 'two');
+    end,
+    EKeyNotFound);
+  Assert.AreEqual(1, Map.Count);
+end;
+
+procedure TMultiMapTests.ExtractKey_OwnedValues_HandsThemOver;
+begin
+  const Map = TCollections.NewObjectMultiMap<Integer, TTrackedObject>;
+  Map.Add(1, TTrackedObject.Create(@FDestroyedCount));
+  Map.Add(1, TTrackedObject.Create(@FDestroyedCount));
+  Map.Add(2, TTrackedObject.Create(@FDestroyedCount));
+
+  const Extracted = Map.ExtractKey(1);
+
+  Assert.AreEqual<NativeInt>(2, Length(Extracted));
+  Assert.AreEqual(1, Map.Count);
+  Assert.AreEqual(0, FDestroyedCount);
+  for var Element in Extracted do
+  begin
+    Element.Free;
+  end;
+end;
+
+procedure TMultiMapTests.ExtractKey_UnknownKey_ReturnsEmpty;
+begin
+  const Map = TCollections.NewMultiMap<Integer, string>;
+
+  const Extracted = Map.ExtractKey(1);
+
+  Assert.AreEqual<NativeInt>(0, Length(Extracted));
+end;
+
+procedure TMultiMapTests.ExtractAll_OwnedValues_HandsThemOver;
+begin
+  const Map = TCollections.NewObjectMultiMap<Integer, TTrackedObject>;
+  Map.Add(1, TTrackedObject.Create(@FDestroyedCount));
+  Map.Add(2, TTrackedObject.Create(@FDestroyedCount));
+
+  const Extracted = Map.ExtractAll;
+
+  Assert.IsTrue(Map.IsEmpty);
+  Assert.IsFalse(Map.ContainsKey(1));
+  Assert.AreEqual<NativeInt>(2, Length(Extracted));
+  Assert.AreEqual(0, FDestroyedCount);
+  for var Pair in Extracted do
+  begin
+    Pair.Value.Free;
   end;
 end;
 

@@ -10,7 +10,7 @@ uses
   Collections4D.Query;
 
 type
-  // Creates queries over arrays and generated values, and dictionaries from queries.
+  // Creates queries over arrays, generated values and other queries, and collections from queries.
   TQuery = record
   private
     class procedure GuardAmount(const Amount: Integer); static;
@@ -23,7 +23,22 @@ type
     // The result has as many pairs as the shortest of the two sides has items.
     class function Zip<A, B>(const Left: TQuery<A>; const Right: TQuery<B>): TQuery<TPair<A, B>>; static;
 
-    // The dictionary does not own the items; a duplicate key raises EDuplicateKey.
+    class function Select<T, U>(const Source: TQuery<T>; const Selector: TFunc<T, U>): TQuery<U>; static;
+
+    // None of the collections below owns the items.
+    class function ToList<T>(const Source: TQuery<T>): IList<T>; static;
+
+    // Keeps the first of equal items.
+    class function ToSet<T>(const Source: TQuery<T>): ISet<T>; overload; static;
+    // A nil comparer means TEqualityComparer<T>.Default.
+    class function ToSet<T>(const Source: TQuery<T>; const Comparer: IEqualityComparer<T>): ISet<T>; overload; static;
+
+    // Groups the items by key; the items of one key keep their order.
+    class function ToMultiMap<K, T>(const Source: TQuery<T>; const KeyOf: TFunc<T, K>): IMultiMap<K, T>; overload; static;
+    // A nil comparer means TEqualityComparer<K>.Default.
+    class function ToMultiMap<K, T>(const Source: TQuery<T>; const KeyOf: TFunc<T, K>; const Comparer: IEqualityComparer<K>): IMultiMap<K, T>; overload; static;
+
+    // A duplicate key raises EDuplicateKey.
     class function ToDictionary<K, T>(const Source: TQuery<T>; const KeyOf: TFunc<T, K>): IDictionary<K, T>; overload; static;
     // A nil comparer means TEqualityComparer<K>.Default.
     class function ToDictionary<K, T>(const Source: TQuery<T>; const KeyOf: TFunc<T, K>; const Comparer: IEqualityComparer<K>): IDictionary<K, T>; overload; static;
@@ -35,7 +50,10 @@ uses
   System.Math,
   Collections4D.Exceptions,
   Collections4D.Dictionary,
-  Collections4D.PairComparer;
+  Collections4D.List,
+  Collections4D.MultiMap,
+  Collections4D.PairComparer,
+  Collections4D.UniqueSet;
 
 { TQuery }
 
@@ -89,6 +107,61 @@ begin
 
   const Comparer: IEqualityComparer<TPair<A, B>> = TPairComparer<A, B>.Create;
   Result := TQuery<TPair<A, B>>.Create(Pairs, Comparer);
+end;
+
+class function TQuery.Select<T, U>(const Source: TQuery<T>; const Selector: TFunc<T, U>): TQuery<U>;
+begin
+  var Selected: TArray<U>;
+  SetLength(Selected, Source.Count);
+  var Position := 0;
+  for var Element in Source do
+  begin
+    Selected[Position] := Selector(Element);
+    Inc(Position);
+  end;
+
+  Result := TQuery<U>.Create(Selected);
+end;
+
+class function TQuery.ToList<T>(const Source: TQuery<T>): IList<T>;
+begin
+  const List: IList<T> = TInterfacedList<T>.Create(False);
+  List.AddRange(Source.ToArray);
+
+  Result := List;
+end;
+
+class function TQuery.ToSet<T>(const Source: TQuery<T>): ISet<T>;
+begin
+  Result := ToSet<T>(Source, TEqualityComparer<T>.Default);
+end;
+
+class function TQuery.ToSet<T>(const Source: TQuery<T>; const Comparer: IEqualityComparer<T>): ISet<T>;
+begin
+  const UniqueValues: ISet<T> = TInterfacedSet<T>.Create(Comparer);
+  for var Element in Source do
+  begin
+    UniqueValues.Add(Element);
+  end;
+
+  Result := UniqueValues;
+end;
+
+class function TQuery.ToMultiMap<K, T>(const Source: TQuery<T>; const KeyOf: TFunc<T, K>): IMultiMap<K, T>;
+begin
+  Result := ToMultiMap<K, T>(Source, KeyOf, TEqualityComparer<K>.Default);
+end;
+
+class function TQuery.ToMultiMap<K, T>(const Source: TQuery<T>; const KeyOf: TFunc<T, K>; const Comparer: IEqualityComparer<K>): IMultiMap<K, T>;
+begin
+  const Map: IMultiMap<K, T> = TInterfacedMultiMap<K, T>.Create(False, Comparer);
+  for var Element in Source do
+  begin
+    const Key = KeyOf(Element);
+    Map.Add(Key, Element);
+  end;
+
+  Result := Map;
 end;
 
 class function TQuery.ToDictionary<K, T>(const Source: TQuery<T>; const KeyOf: TFunc<T, K>): IDictionary<K, T>;

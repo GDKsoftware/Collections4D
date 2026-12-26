@@ -70,6 +70,12 @@ type
     procedure ForIn_RemoveInsideLoop_IteratesSnapshot;
     [Test]
     procedure AsReadOnly_LaterAdd_IsVisible;
+    [Test]
+    procedure RemoveAll_Matches_AreRemoved;
+    [Test]
+    procedure RemoveAll_ReplacedByEqualMeanwhile_KeepsNewValue;
+    [Test]
+    procedure ExtractAll_Values_EmptiesSet;
   end;
 
 implementation
@@ -431,6 +437,55 @@ begin
     Sum := Sum + Number;
   end;
   Assert.AreEqual(3, Sum);
+end;
+
+procedure TUniqueSetTests.RemoveAll_Matches_AreRemoved;
+begin
+  const Numbers = TCollections.NewSet<Integer>;
+  for var Number := 1 to 5 do
+  begin
+    Numbers.Add(Number);
+  end;
+
+  const RemovedCount = Numbers.RemoveAll(
+    function(Number: Integer): Boolean
+    begin
+      Result := Odd(Number);
+    end);
+
+  Assert.AreEqual(3, RemovedCount);
+  Assert.AreEqual(2, Numbers.Count);
+  Assert.IsTrue(Numbers.Contains(4));
+end;
+
+procedure TUniqueSetTests.RemoveAll_ReplacedByEqualMeanwhile_KeepsNewValue;
+begin
+  const Names = TCollections.NewSet<string>(TIStringComparer.Ordinal);
+  Names.Add('BOB');
+
+  const RemovedCount = Names.RemoveAll(
+    function(Name: string): Boolean
+    begin
+      Names.Remove('BOB');
+      Names.Add('bob');
+      Result := (Name = 'BOB');
+    end);
+
+  Assert.AreEqual(0, RemovedCount);
+  Assert.AreEqual(1, Names.Count);
+end;
+
+procedure TUniqueSetTests.ExtractAll_Values_EmptiesSet;
+begin
+  const Numbers = TCollections.NewSet<Integer>;
+  Numbers.Add(1);
+  Numbers.Add(2);
+
+  const Extracted = Numbers.ExtractAll;
+
+  Assert.IsTrue(Numbers.IsEmpty);
+  Assert.AreEqual<NativeInt>(2, Length(Extracted));
+  Assert.IsTrue(Numbers.Add(1));
 end;
 
 end.

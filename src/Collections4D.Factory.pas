@@ -51,8 +51,12 @@ type
     // A nil comparer means TEqualityComparer<K>.Default.
     class function NewObjectMultiMap<K; V: class>(const Comparer: IEqualityComparer<K>): IMultiMap<K, V>; overload; static;
 
+    // The object variants own the items that are still inside; an item that you take is yours.
     class function NewQueue<T>: IQueue<T>; static;
+    class function NewObjectQueue<T: class>: IQueue<T>; static;
+
     class function NewStack<T>: IStack<T>; static;
+    class function NewObjectStack<T: class>: IStack<T>; static;
   end;
 
 implementation
@@ -171,12 +175,22 @@ end;
 
 class function TCollections.NewQueue<T>: IQueue<T>;
 begin
-  Result := TInterfacedQueue<T>.Create;
+  Result := TInterfacedQueue<T>.Create(False);
+end;
+
+class function TCollections.NewObjectQueue<T>: IQueue<T>;
+begin
+  Result := TInterfacedQueue<T>.Create(True);
 end;
 
 class function TCollections.NewStack<T>: IStack<T>;
 begin
-  Result := TInterfacedStack<T>.Create;
+  Result := TInterfacedStack<T>.Create(False);
+end;
+
+class function TCollections.NewObjectStack<T>: IStack<T>;
+begin
+  Result := TInterfacedStack<T>.Create(True);
 end;
 
 end.

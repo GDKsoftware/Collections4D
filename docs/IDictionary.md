@@ -57,13 +57,16 @@ This writes `Alice is 35` and `Bob is 42`.
 | `TryAdd` | Adds a key with its value. Returns False when the key exists, and changes nothing. | `const IsAdded = Ages.TryAdd('Carol', 28);` |
 | `AddOrSet` | Adds the key, or replaces its value. | `Ages.AddOrSet('Bob', 42);` |
 | `GetOrAdd` | Returns the value of a key. When the key is missing, your function makes the value first. | `const Age = Ages.GetOrAdd('Carol', function(Name: string): Integer begin Result := 28; end);` |
+| `AddOrUpdate` | Adds the key with a value. When the key exists, your function makes the new value from the old one. Returns the value that was stored. | `Ages.AddOrUpdate('Bob', 1, function(Age: Integer): Integer begin Result := Age + 1; end);` |
 | `TryGetValue` | Reads the value of a key. Returns False when the key is missing. | `var Age: Integer; if Ages.TryGetValue('Bob', Age) then Writeln(Age);` |
 | `ContainsKey` | True when the key exists. | `const HasBob = Ages.ContainsKey('Bob');` |
 | `Contains` | True when this pair of key and value exists. `TPair` is in `System.Generics.Collections`. | `const HasPair = Ages.Contains(TPair<string, Integer>.Create('Bob', 41));` |
 | `Keys` | Returns a copy of all keys. | `const Names = Ages.Keys;` |
 | `Values` | Returns a copy of all values. | `const AllAges = Ages.Values;` |
 | `Remove` | Removes a key and its value. Returns False when the key is missing. | `const IsRemoved = Ages.Remove('Bob');` |
+| `RemoveAll` | Removes all pairs for which your function returns True, and returns how many. | `Ages.RemoveAll(function(Pair: TPair<string, Integer>): Boolean begin Result := (Pair.Value < 18); end);` |
 | `TryExtract` | Removes a key and gives you its value. The dictionary does not free it. Returns False when the key is missing. | `var Age: Integer; if Ages.TryExtract('Bob', Age) then Writeln(Age);` |
+| `ExtractAll` | Removes all pairs in one step and gives them to you. The dictionary does not free the values. | `const Pairs = Ages.ExtractAll;` |
 | `Clear` | Removes all keys and values. | `Ages.Clear;` |
 | `Query` | Starts a query on a copy of the pairs. | `const FirstPair = Ages.Query.First;` |
 | `ToArray` | Returns a copy of the pairs as an array. | `const Pairs = Ages.ToArray;` |
@@ -71,3 +74,5 @@ This writes `Alice is 35` and `Bob is 42`.
 | `for..in` | Goes through a copy of the pairs, so you can change the dictionary inside the loop. | `for var Pair in Ages do Writeln(Pair.Key);` |
 
 When several threads ask `GetOrAdd` for the same missing key, your function can run more than once. All threads get the value that was stored first.
+
+`AddOrUpdate` is safe for counting with several threads. Your function runs again when another thread changed the value in the meantime, so it must not have side effects and must not change the object that it receives. A dictionary that owns its values also takes over the value that you pass: it frees that value when it does not store it.
