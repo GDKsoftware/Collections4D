@@ -55,8 +55,10 @@ type
     FRegistration: IRegistration;
 
   public
+    // The empty path.
+    constructor Create; overload;
     // Both arguments are nil for the empty path.
-    constructor Create(const Previous: IResolvePath; const Registration: IRegistration);
+    constructor Create(const Previous: IResolvePath; const Registration: IRegistration); overload;
 
     function Contains(const Registration: IRegistration): Boolean;
     function ContainsSingleton: Boolean;
@@ -101,7 +103,10 @@ type
     function DescribePathTo(const LastService: string): string;
 
   public
-    constructor Create(const Source: IServiceSource; const Scope: IInstanceHolder; const Path: IResolvePath);
+    // Resolves outside a scope.
+    constructor Create(const Source: IServiceSource; const Path: IResolvePath); overload;
+    // A nil scope means outside a scope.
+    constructor Create(const Source: IServiceSource; const Scope: IInstanceHolder; const Path: IResolvePath); overload;
 
     function Resolve(const InterfaceType: PTypeInfo; const Name: string): IInterface;
     function TryResolve(const InterfaceType: PTypeInfo; const Name: string; out Instance: IInterface): Boolean;
@@ -156,6 +161,11 @@ begin
 end;
 
 { TResolvePath }
+
+constructor TResolvePath.Create;
+begin
+  Create(nil, nil);
+end;
 
 constructor TResolvePath.Create(const Previous: IResolvePath; const Registration: IRegistration);
 begin
@@ -248,6 +258,11 @@ begin
 end;
 
 { TServiceResolver }
+
+constructor TServiceResolver.Create(const Source: IServiceSource; const Path: IResolvePath);
+begin
+  Create(Source, nil, Path);
+end;
 
 constructor TServiceResolver.Create(const Source: IServiceSource; const Scope: IInstanceHolder; const Path: IResolvePath);
 begin
@@ -512,8 +527,8 @@ end;
 
 function TResolvingContainer.CreateResolver: IResolver;
 begin
-  const EmptyPath: IResolvePath = TResolvePath.Create(nil, nil);
-  Result := TServiceResolver.Create(Self, nil, EmptyPath);
+  const EmptyPath: IResolvePath = TResolvePath.Create;
+  Result := TServiceResolver.Create(Self, EmptyPath);
 end;
 
 { TResolvingScope }
@@ -551,7 +566,7 @@ end;
 
 function TResolvingScope.CreateResolver: IResolver;
 begin
-  const EmptyPath: IResolvePath = TResolvePath.Create(nil, nil);
+  const EmptyPath: IResolvePath = TResolvePath.Create;
   Result := TServiceResolver.Create(FSource, Self, EmptyPath);
 end;
 

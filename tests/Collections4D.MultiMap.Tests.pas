@@ -58,6 +58,8 @@ type
     [Test]
     procedure Keys_CaseInsensitiveComparer_FindsOtherCase;
     [Test]
+    procedure NewObjectMultiMap_Comparer_IsUsed;
+    [Test]
     procedure Remove_OwnedValue_FreesIt;
     [Test]
     procedure RemoveKey_Owned_FreesAll;
@@ -352,6 +354,14 @@ begin
   Assert.IsTrue(Map.Remove('ALPHA', 'one'));
   Assert.IsTrue(Map.RemoveKey('alpha'));
   Assert.IsTrue(Map.IsEmpty);
+end;
+
+procedure TMultiMapTests.NewObjectMultiMap_Comparer_IsUsed;
+begin
+  const Map = TCollections.NewObjectMultiMap<string, TObject>(CreateIgnoreCaseComparer);
+  Map.Add('Alpha', TObject.Create);
+
+  Assert.IsTrue(Map.ContainsKey('ALPHA'));
 end;
 
 procedure TMultiMapTests.Remove_OwnedValue_FreesIt;

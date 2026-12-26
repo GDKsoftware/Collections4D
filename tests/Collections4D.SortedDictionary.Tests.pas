@@ -27,6 +27,8 @@ type
     [Test]
     procedure Comparer_Descending_ReturnsReverseKeyOrder;
     [Test]
+    procedure NewSortedObjectDictionary_Comparer_IsUsed;
+    [Test]
     procedure Query_CaseInsensitivePairs_AreUnified;
   end;
 
@@ -120,6 +122,14 @@ begin
 
   Assert.AreEqual(3, Keys[0]);
   Assert.AreEqual(1, Keys[2]);
+end;
+
+procedure TSortedDictionaryTests.NewSortedObjectDictionary_Comparer_IsUsed;
+begin
+  const Objects = TCollections.NewSortedObjectDictionary<string, TObject>(TIStringComparer.Ordinal);
+  Objects.Add('Alpha', TObject.Create);
+
+  Assert.IsTrue(Objects.ContainsKey('ALPHA'));
 end;
 
 procedure TSortedDictionaryTests.Query_CaseInsensitivePairs_AreUnified;

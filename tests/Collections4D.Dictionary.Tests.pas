@@ -106,6 +106,10 @@ type
     function CreateInterfaces: IDictionary<Integer, IInterface>; override;
     function CreateCounters: IDictionary<Integer, Integer>; override;
     function CreateSingleKey: IDictionary<IInterface, Integer>; override;
+
+  public
+    [Test]
+    procedure NewObjectDictionary_Comparer_IsUsed;
   end;
 
   [TestFixture]
@@ -715,6 +719,14 @@ begin
       Result := 0;
     end);
   Result := TCollections.NewDictionary<IInterface, Integer>(AllEqual);
+end;
+
+procedure TDictionaryTests.NewObjectDictionary_Comparer_IsUsed;
+begin
+  const Objects = TCollections.NewObjectDictionary<string, TObject>(TIStringComparer.Ordinal);
+  Objects.Add('Alpha', TObject.Create);
+
+  Assert.IsTrue(Objects.ContainsKey('ALPHA'));
 end;
 
 { TToDictionaryTests }

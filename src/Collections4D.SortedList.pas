@@ -34,7 +34,7 @@ implementation
 
 constructor TGuardedSortedList<T>.Create(const OwnsObjects: Boolean; const Comparer: IComparer<T>);
 begin
-  inherited Create(OwnsObjects, nil);
+  inherited Create(OwnsObjects);
   FOrder := Comparer;
   if not Assigned(FOrder) then
   begin

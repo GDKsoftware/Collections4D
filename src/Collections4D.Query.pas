@@ -22,8 +22,10 @@ type
     function Unique: TQuery<T>;
 
   public
-    // A nil comparer means TEqualityComparer<T>.Default. The query keeps a reference to Items.
-    constructor Create(const Items: TArray<T>; const Comparer: IEqualityComparer<T> = nil);
+    // The query keeps a reference to Items.
+    constructor Create(const Items: TArray<T>); overload;
+    // A nil comparer means TEqualityComparer<T>.Default.
+    constructor Create(const Items: TArray<T>; const Comparer: IEqualityComparer<T>); overload;
 
     function Where(const Predicate: TPredicate<T>): TQuery<T>;
 
@@ -89,6 +91,11 @@ uses
   Collections4D.Exceptions;
 
 { TQuery<T> }
+
+constructor TQuery<T>.Create(const Items: TArray<T>);
+begin
+  Create(Items, TEqualityComparer<T>.Default);
+end;
 
 constructor TQuery<T>.Create(const Items: TArray<T>; const Comparer: IEqualityComparer<T>);
 begin

@@ -15,8 +15,9 @@ type
     FValues: IEqualityComparer<V>;
 
   public
+    constructor Create; overload;
     // A nil comparer means TEqualityComparer<K>.Default.
-    constructor Create(const KeyComparer: IEqualityComparer<K>);
+    constructor Create(const KeyComparer: IEqualityComparer<K>); overload;
     // Keys are equal when they have the same place in the sort order.
     constructor CreateOrdered(const KeyOrder: IComparer<K>);
 
@@ -27,6 +28,11 @@ type
 implementation
 
 { TPairComparer<K, V> }
+
+constructor TPairComparer<K, V>.Create;
+begin
+  Create(TEqualityComparer<K>.Default);
+end;
 
 constructor TPairComparer<K, V>.Create(const KeyComparer: IEqualityComparer<K>);
 begin

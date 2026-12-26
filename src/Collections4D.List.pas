@@ -37,8 +37,10 @@ type
     function EqualityComparer: IEqualityComparer<T>; override;
 
   public
-    // A nil comparer means TEqualityComparer<T>.Default. Only objects can be owned.
-    constructor Create(const OwnsObjects: Boolean; const Comparer: IEqualityComparer<T>);
+    // Only objects can be owned.
+    constructor Create(const OwnsObjects: Boolean); overload;
+    // A nil comparer means TEqualityComparer<T>.Default.
+    constructor Create(const OwnsObjects: Boolean; const Comparer: IEqualityComparer<T>); overload;
     destructor Destroy; override;
 
     function Contains(const Value: T): Boolean; override;
@@ -72,6 +74,11 @@ uses
   Collections4D.ReadOnly;
 
 { TGuardedIndexedList<T> }
+
+constructor TGuardedIndexedList<T>.Create(const OwnsObjects: Boolean);
+begin
+  Create(OwnsObjects, TEqualityComparer<T>.Default);
+end;
 
 constructor TGuardedIndexedList<T>.Create(const OwnsObjects: Boolean; const Comparer: IEqualityComparer<T>);
 begin

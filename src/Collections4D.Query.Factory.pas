@@ -24,8 +24,9 @@ type
     class function Zip<A, B>(const Left: TQuery<A>; const Right: TQuery<B>): TQuery<TPair<A, B>>; static;
 
     // The dictionary does not own the items; a duplicate key raises EDuplicateKey.
+    class function ToDictionary<K, T>(const Source: TQuery<T>; const KeyOf: TFunc<T, K>): IDictionary<K, T>; overload; static;
     // A nil comparer means TEqualityComparer<K>.Default.
-    class function ToDictionary<K, T>(const Source: TQuery<T>; const KeyOf: TFunc<T, K>; const Comparer: IEqualityComparer<K> = nil): IDictionary<K, T>; static;
+    class function ToDictionary<K, T>(const Source: TQuery<T>; const KeyOf: TFunc<T, K>; const Comparer: IEqualityComparer<K>): IDictionary<K, T>; overload; static;
   end;
 
 implementation
@@ -86,8 +87,13 @@ begin
     Pairs[Index].Value := Right.ElementAt(Index);
   end;
 
-  const Comparer: IEqualityComparer<TPair<A, B>> = TPairComparer<A, B>.Create(nil);
+  const Comparer: IEqualityComparer<TPair<A, B>> = TPairComparer<A, B>.Create;
   Result := TQuery<TPair<A, B>>.Create(Pairs, Comparer);
+end;
+
+class function TQuery.ToDictionary<K, T>(const Source: TQuery<T>; const KeyOf: TFunc<T, K>): IDictionary<K, T>;
+begin
+  Result := ToDictionary<K, T>(Source, KeyOf, TEqualityComparer<K>.Default);
 end;
 
 class function TQuery.ToDictionary<K, T>(const Source: TQuery<T>; const KeyOf: TFunc<T, K>; const Comparer: IEqualityComparer<K>): IDictionary<K, T>;

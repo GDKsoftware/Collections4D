@@ -18,8 +18,11 @@ type
     FName: string;
 
   public
-    // The interface type must have a GUID.
-    constructor Create(const InterfaceType: PTypeInfo; const ImplementationClass: TClass; const Factory: TServiceFactory; const Lifetime: TLifetime; const Name: string);
+    // The interface type must have a GUID. A registration has either an implementation class or a factory.
+    constructor Create(const InterfaceType: PTypeInfo; const ImplementationClass: TClass; const Lifetime: TLifetime; const Name: string); overload;
+    constructor Create(const InterfaceType: PTypeInfo; const Factory: TServiceFactory; const Lifetime: TLifetime; const Name: string); overload;
+    // A nil class or factory means that the registration has none.
+    constructor Create(const InterfaceType: PTypeInfo; const ImplementationClass: TClass; const Factory: TServiceFactory; const Lifetime: TLifetime; const Name: string); overload;
 
     function GetInterfaceType: PTypeInfo;
     function GetGuid: TGUID;
@@ -61,6 +64,16 @@ uses
   Collections4D.Container.Identity;
 
 { TRegistration }
+
+constructor TRegistration.Create(const InterfaceType: PTypeInfo; const ImplementationClass: TClass; const Lifetime: TLifetime; const Name: string);
+begin
+  Create(InterfaceType, ImplementationClass, nil, Lifetime, Name);
+end;
+
+constructor TRegistration.Create(const InterfaceType: PTypeInfo; const Factory: TServiceFactory; const Lifetime: TLifetime; const Name: string);
+begin
+  Create(InterfaceType, nil, Factory, Lifetime, Name);
+end;
 
 constructor TRegistration.Create(const InterfaceType: PTypeInfo; const ImplementationClass: TClass; const Factory: TServiceFactory; const Lifetime: TLifetime; const Name: string);
 begin
@@ -125,7 +138,7 @@ begin
   GuardImplements(InterfaceType, ImplementationClass);
   GuardUnambiguous(ImplementationClass);
 
-  const Registration: IRegistration = TRegistration.Create(InterfaceType, ImplementationClass, nil, Lifetime, Name);
+  const Registration: IRegistration = TRegistration.Create(InterfaceType, ImplementationClass, Lifetime, Name);
   Append(Registration);
 end;
 
@@ -134,7 +147,7 @@ begin
   GuardGuid(InterfaceType);
   GuardFactory(InterfaceType, Factory);
 
-  const Registration: IRegistration = TRegistration.Create(InterfaceType, nil, Factory, Lifetime, Name);
+  const Registration: IRegistration = TRegistration.Create(InterfaceType, Factory, Lifetime, Name);
   Append(Registration);
 end;
 
