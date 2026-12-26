@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="154" height="154" viewBox="0 0 154 154">
+  <!-- Collections4D logo: items in a container with the GDK Software badge.
+       Brand colors: navy #002151, green #65BA13. -->
+  <rect width="154" height="154" rx="28" fill="#002151"/>
+  <rect x="22" y="40" width="110" height="74" rx="12" fill="none" stroke="#f8fafc" stroke-width="7"/>
+  <g fill="#f8fafc">
+    <rect x="37" y="53" width="21" height="21" rx="4"/>
+    <rect x="66" y="53" width="21" height="21" rx="4"/>
+    <rect x="37" y="81" width="21" height="21" rx="4"/>
+    <rect x="66" y="81" width="21" height="21" rx="4"/>
+  </g>
+  <rect x="95" y="53" width="21" height="21" rx="4" fill="#65BA13"/>
+  <circle cx="115" cy="115" r="26" fill="#002151"/>
+  <circle cx="115" cy="115" r="22" fill="#ffffff"/>
+  <svg x="99" y="99" width="32" height="31" viewBox="0 0 420 414">
+    <rect x="0"   y="30"  width="215" height="160" fill="#002151"/>
+    <rect x="237" y="0"   width="183" height="205" fill="#002151"/>
+    <rect x="25"  y="215" width="172" height="170" fill="#002151"/>
+    <rect x="215" y="228" width="205" height="186" fill="#002151"/>
+    <circle cx="207" cy="207" r="92" fill="#ffffff"/>
+    <circle cx="207" cy="207" r="66" fill="#65BA13"/>
+  </svg>
+</svg>
