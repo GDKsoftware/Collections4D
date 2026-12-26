@@ -2,6 +2,16 @@
 
 `IMultiMap<K, V>` stores several values for one key. The values of a key stay in the order in which you add them, and the same value can occur more than once. The keys have no fixed order. A key disappears when you remove its last value. A map made with `NewObjectMultiMap` also owns its values: it frees a value when you remove it.
 
+## File reference
+
+| File | Contents |
+|---|---|
+| [Collections4D.Interfaces.pas](../src/Collections4D.Interfaces.pas) | The interface `IMultiMap<K, V>` |
+| [Collections4D.Factory.pas](../src/Collections4D.Factory.pas) | `TCollections`, which creates the map |
+| [Collections4D.MultiMap.pas](../src/Collections4D.MultiMap.pas) | `TInterfacedMultiMap<K, V>`, the class behind the interface |
+| [Collections4D.Collection.Base.pas](../src/Collections4D.Collection.Base.pas) | `TBaseCollection<T>`, the base class of all collections |
+| [Collections4D.Query.pas](../src/Collections4D.Query.pas) | `TQuery<T>`, which `Query` returns |
+
 ## Example
 
 ```delphi

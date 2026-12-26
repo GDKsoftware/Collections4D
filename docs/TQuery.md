@@ -2,6 +2,15 @@
 
 `TQuery<T>` helps you to filter, sort and search items without writing loops. Every collection has a `Query` function that returns one. A query works on a copy of the items, so it never changes the collection. Every step gives you a new query, so you can put steps after each other. With `TQuery`, without a type, you can also start from an array or a range of numbers.
 
+## File reference
+
+| File | Contents |
+|---|---|
+| [Collections4D.Query.pas](../src/Collections4D.Query.pas) | `TQuery<T>`, the query itself |
+| [Collections4D.Query.Factory.pas](../src/Collections4D.Query.Factory.pas) | `TQuery`, which starts a query or makes a dictionary |
+| [Collections4D.Enumerator.pas](../src/Collections4D.Enumerator.pas) | `TSnapshotEnumerator<T>`, for `for..in` |
+| [Collections4D.Exceptions.pas](../src/Collections4D.Exceptions.pas) | The exceptions |
+
 ## Example
 
 ```delphi

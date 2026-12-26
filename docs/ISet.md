@@ -2,6 +2,17 @@
 
 `ISet<T>` holds every value only once. Adding a value that is already there changes nothing. The values have no fixed order and no position. You can combine a set with another collection, for example to keep only the values that are in both. Several threads can use the same set at the same time.
 
+## File reference
+
+| File | Contents |
+|---|---|
+| [Collections4D.Interfaces.pas](../src/Collections4D.Interfaces.pas) | The interface `ISet<T>` |
+| [Collections4D.Factory.pas](../src/Collections4D.Factory.pas) | `TCollections`, which creates the set |
+| [Collections4D.UniqueSet.pas](../src/Collections4D.UniqueSet.pas) | `TInterfacedSet<T>`, the class behind the interface |
+| [Collections4D.Collection.Base.pas](../src/Collections4D.Collection.Base.pas) | `TBaseCollection<T>`, the base class of all collections |
+| [Collections4D.ReadOnly.pas](../src/Collections4D.ReadOnly.pas) | The views that `AsReadOnly` returns |
+| [Collections4D.Query.pas](../src/Collections4D.Query.pas) | `TQuery<T>`, which `Query` returns |
+
 ## Example
 
 ```delphi

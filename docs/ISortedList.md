@@ -2,6 +2,19 @@
 
 `ISortedList<T>` keeps its items sorted all the time. You add an item, and the list puts it in the right place. You can read items by position, but you cannot choose the position of a new item. Items with the same sort order stay in the order in which you added them. A list made with `NewSortedObjectList` also owns its objects: it frees an object when you remove it.
 
+## File reference
+
+| File | Contents |
+|---|---|
+| [Collections4D.Interfaces.pas](../src/Collections4D.Interfaces.pas) | The interface `ISortedList<T>` |
+| [Collections4D.Factory.pas](../src/Collections4D.Factory.pas) | `TCollections`, which creates the list |
+| [Collections4D.SortedList.pas](../src/Collections4D.SortedList.pas) | `TInterfacedSortedList<T>`, the class behind the interface |
+| [Collections4D.List.pas](../src/Collections4D.List.pas) | `TBaseIndexedList<T>`, the base class of both lists |
+| [Collections4D.Collection.Base.pas](../src/Collections4D.Collection.Base.pas) | `TBaseCollection<T>`, the base class of all collections |
+| [Collections4D.ReadOnly.pas](../src/Collections4D.ReadOnly.pas) | The views that `AsReadOnly` returns |
+| [Collections4D.Query.pas](../src/Collections4D.Query.pas) | `TQuery<T>`, which `Query` returns |
+| [Collections4D.Exceptions.pas](../src/Collections4D.Exceptions.pas) | The exceptions |
+
 ## Example
 
 ```delphi

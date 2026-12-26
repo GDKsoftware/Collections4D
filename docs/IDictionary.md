@@ -2,6 +2,19 @@
 
 `IDictionary<K, V>` stores values that you find again with a key. Every key occurs only once. A dictionary made with `NewDictionary` has no fixed order; one made with `NewSortedDictionary` is sorted by key. Several threads can use the same dictionary at the same time. A dictionary made with `NewObjectDictionary` or `NewSortedObjectDictionary` also owns its values: it frees a value when you remove or replace it.
 
+## File reference
+
+| File | Contents |
+|---|---|
+| [Collections4D.Interfaces.pas](../src/Collections4D.Interfaces.pas) | The interface `IDictionary<K, V>` |
+| [Collections4D.Factory.pas](../src/Collections4D.Factory.pas) | `TCollections`, which creates the dictionary |
+| [Collections4D.Dictionary.pas](../src/Collections4D.Dictionary.pas) | `TInterfacedDictionary<K, V>`, the class behind `NewDictionary`, and its base class `TBaseKeyedCollection<K, V>` |
+| [Collections4D.SortedDictionary.pas](../src/Collections4D.SortedDictionary.pas) | `TInterfacedSortedDictionary<K, V>`, the class behind `NewSortedDictionary` |
+| [Collections4D.Collection.Base.pas](../src/Collections4D.Collection.Base.pas) | `TBaseCollection<T>`, the base class of all collections |
+| [Collections4D.ReadOnly.pas](../src/Collections4D.ReadOnly.pas) | The views that `AsReadOnly` returns |
+| [Collections4D.Query.pas](../src/Collections4D.Query.pas) | `TQuery<T>`, which `Query` returns |
+| [Collections4D.Exceptions.pas](../src/Collections4D.Exceptions.pas) | The exceptions |
+
 ## Example
 
 ```delphi

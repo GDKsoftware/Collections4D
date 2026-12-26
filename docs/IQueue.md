@@ -2,6 +2,17 @@
 
 `IQueue<T>` works like a line of people in a shop: the item that you add first also leaves first. You add items at the back and take them from the front. Several threads can use the same queue at the same time, so one thread can add work while another thread does it. A queue does not own objects, so you free them yourself.
 
+## File reference
+
+| File | Contents |
+|---|---|
+| [Collections4D.Interfaces.pas](../src/Collections4D.Interfaces.pas) | The interface `IQueue<T>` |
+| [Collections4D.Factory.pas](../src/Collections4D.Factory.pas) | `TCollections`, which creates the queue |
+| [Collections4D.Queue.pas](../src/Collections4D.Queue.pas) | `TInterfacedQueue<T>`, the class behind the interface |
+| [Collections4D.Collection.Base.pas](../src/Collections4D.Collection.Base.pas) | `TBaseCollection<T>`, the base class of all collections |
+| [Collections4D.Query.pas](../src/Collections4D.Query.pas) | `TQuery<T>`, which `Query` returns |
+| [Collections4D.Exceptions.pas](../src/Collections4D.Exceptions.pas) | The exceptions |
+
 ## Example
 
 ```delphi

@@ -2,6 +2,17 @@
 
 `IStack<T>` works like a pile of plates: the item that you add last leaves first. You put items on the top and take them from the top. This is useful for things like undo steps. Several threads can use the same stack at the same time. A stack does not own objects, so you free them yourself.
 
+## File reference
+
+| File | Contents |
+|---|---|
+| [Collections4D.Interfaces.pas](../src/Collections4D.Interfaces.pas) | The interface `IStack<T>` |
+| [Collections4D.Factory.pas](../src/Collections4D.Factory.pas) | `TCollections`, which creates the stack |
+| [Collections4D.Stack.pas](../src/Collections4D.Stack.pas) | `TInterfacedStack<T>`, the class behind the interface |
+| [Collections4D.Collection.Base.pas](../src/Collections4D.Collection.Base.pas) | `TBaseCollection<T>`, the base class of all collections |
+| [Collections4D.Query.pas](../src/Collections4D.Query.pas) | `TQuery<T>`, which `Query` returns |
+| [Collections4D.Exceptions.pas](../src/Collections4D.Exceptions.pas) | The exceptions |
+
 ## Example
 
 ```delphi

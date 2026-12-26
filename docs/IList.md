@@ -2,6 +2,18 @@
 
 `IList<T>` keeps items in the order in which you add them. You can read, replace, insert and remove items by position, and the first position is 0. A list can hold the same value more than once. Several threads can use the same list at the same time. A list made with `NewObjectList` also owns its objects: it frees an object when you remove it.
 
+## File reference
+
+| File | Contents |
+|---|---|
+| [Collections4D.Interfaces.pas](../src/Collections4D.Interfaces.pas) | The interface `IList<T>` |
+| [Collections4D.Factory.pas](../src/Collections4D.Factory.pas) | `TCollections`, which creates the list |
+| [Collections4D.List.pas](../src/Collections4D.List.pas) | `TInterfacedList<T>`, the class behind the interface |
+| [Collections4D.Collection.Base.pas](../src/Collections4D.Collection.Base.pas) | `TBaseCollection<T>`, the base class of all collections |
+| [Collections4D.ReadOnly.pas](../src/Collections4D.ReadOnly.pas) | The views that `AsReadOnly` returns |
+| [Collections4D.Query.pas](../src/Collections4D.Query.pas) | `TQuery<T>`, which `Query` returns |
+| [Collections4D.Exceptions.pas](../src/Collections4D.Exceptions.pas) | The exceptions |
+
 ## Example
 
 ```delphi

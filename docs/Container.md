@@ -2,6 +2,18 @@
 
 Most objects need other objects to do their work; these are their dependencies. A class does not create its dependencies itself, but asks for them as interfaces in its constructor. This makes it easy to use another class later, for example in a test. A dependency container does the rest: you tell it once which class belongs to which interface, and it creates every object with the dependencies that it needs. It also decides how long an object lives: one for the whole program, one for each scope, or a new one every time.
 
+## File reference
+
+| File | Contents |
+|---|---|
+| [Collections4D.Container.pas](../src/Collections4D.Container.pas) | `TContainerBuilder`, `TServiceLink`, `TContainer`, `TContainerScope` and `TResolver`: what you use in your code |
+| [Collections4D.Container.Interfaces.pas](../src/Collections4D.Container.Interfaces.pas) | The interfaces behind these records, and `TLifetime` |
+| [Collections4D.Container.Registration.pas](../src/Collections4D.Container.Registration.pas) | The classes that store the links |
+| [Collections4D.Container.Validation.pas](../src/Collections4D.Container.Validation.pas) | The checks of `Build`, and the choice of the constructor |
+| [Collections4D.Container.Resolution.pas](../src/Collections4D.Container.Resolution.pas) | The classes that create the objects and keep them for a container or scope |
+| [Collections4D.Container.Identity.pas](../src/Collections4D.Container.Identity.pas) | How the container recognizes an interface |
+| [Collections4D.Container.Exceptions.pas](../src/Collections4D.Container.Exceptions.pas) | The exceptions |
+
 ## Example
 
 A web application handles orders. The order handler needs a database connection, and the connection needs the settings. Only the constructors are shown here.
