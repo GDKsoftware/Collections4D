@@ -1,4 +1,4 @@
-unit Collections4D.Guarded.Tests;
+unit Collections4D.Collection.Base.Tests;
 
 interface
 
@@ -7,8 +7,8 @@ uses
 
 type
   [TestFixture]
-  [Category('Collections4D.Guarded')]
-  TGuardedCollectionTests = class
+  [Category('Collections4D.Collection.Base')]
+  TBaseCollectionTests = class
   public
     [Test]
     procedure ReleaseItems_Objects_FreesEveryItem;
@@ -21,7 +21,7 @@ type
 implementation
 
 uses
-  Collections4D.Guarded;
+  Collections4D.Collection.Base;
 
 type
   TTrackedObject = class
@@ -34,7 +34,7 @@ type
   end;
 
   // Gives the tests access to the protected class method; it is never instantiated.
-  TReleaser<T> = class(TGuardedCollection<T>)
+  TReleaser<T> = class(TBaseCollection<T>)
   public
     class procedure Release(const Items: TArray<T>); static;
   end;
@@ -60,9 +60,9 @@ begin
   ReleaseItems(Items);
 end;
 
-{ TGuardedCollectionTests }
+{ TBaseCollectionTests }
 
-procedure TGuardedCollectionTests.ReleaseItems_Objects_FreesEveryItem;
+procedure TBaseCollectionTests.ReleaseItems_Objects_FreesEveryItem;
 begin
   var DestroyedCount := 0;
   const First = TTrackedObject.Create(@DestroyedCount);
@@ -73,7 +73,7 @@ begin
   Assert.AreEqual(2, DestroyedCount);
 end;
 
-procedure TGuardedCollectionTests.ReleaseItems_Integers_DoesNothing;
+procedure TBaseCollectionTests.ReleaseItems_Integers_DoesNothing;
 begin
   Assert.WillNotRaise(
     procedure
@@ -82,7 +82,7 @@ begin
     end);
 end;
 
-procedure TGuardedCollectionTests.ReleaseItems_Interfaces_KeepsReferences;
+procedure TBaseCollectionTests.ReleaseItems_Interfaces_KeepsReferences;
 begin
   const Item: IInterface = TInterfacedObject.Create;
 

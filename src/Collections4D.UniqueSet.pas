@@ -6,13 +6,13 @@ uses
   System.Generics.Defaults,
   System.Generics.Collections,
   Collections4D.Interfaces,
-  Collections4D.Guarded;
+  Collections4D.Collection.Base;
 
 type
   // Hashed by the comparer; a value that is already present keeps the stored instance.
   // Elements are released outside the lock: that can run code of the caller.
   // The other set of an operation is read before the own lock is taken, so two sets are never locked at once.
-  TGuardedSet<T> = class(TGuardedCollection<T>, IReadOnlyCollection<T>, ISet<T>)
+  TGuardedSet<T> = class(TBaseCollection<T>, IReadOnlyCollection<T>, ISet<T>)
   private
     // Holds the value as value too, because the RTL dictionary cannot hand out the key it stored.
     FItems: TDictionary<T, T>;

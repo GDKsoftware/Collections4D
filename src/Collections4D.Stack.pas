@@ -5,10 +5,10 @@ interface
 uses
   System.Generics.Collections,
   Collections4D.Interfaces,
-  Collections4D.Guarded;
+  Collections4D.Collection.Base;
 
 type
-  TGuardedStack<T> = class(TGuardedCollection<T>, IStack<T>)
+  TGuardedStack<T> = class(TBaseCollection<T>, IStack<T>)
   private
     FItems: TStack<T>;
 

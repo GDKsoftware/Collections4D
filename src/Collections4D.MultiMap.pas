@@ -6,12 +6,12 @@ uses
   System.Generics.Defaults,
   System.Generics.Collections,
   Collections4D.Interfaces,
-  Collections4D.Guarded;
+  Collections4D.Collection.Base;
 
 type
   // Hashed by key; every key holds its values in the order in which they were added.
   // Values are freed and managed keys and values released outside the lock: that can run code of the caller.
-  TGuardedMultiMap<K, V> = class(TGuardedCollection<TPair<K, V>>, IReadOnlyCollection<TPair<K, V>>, IMultiMap<K, V>)
+  TGuardedMultiMap<K, V> = class(TBaseCollection<TPair<K, V>>, IReadOnlyCollection<TPair<K, V>>, IMultiMap<K, V>)
   private type
     // Holds the key too, because the RTL dictionary cannot hand out the key it stored.
     TBucket = class

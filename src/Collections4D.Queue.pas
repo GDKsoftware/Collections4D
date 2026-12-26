@@ -5,10 +5,10 @@ interface
 uses
   System.Generics.Collections,
   Collections4D.Interfaces,
-  Collections4D.Guarded;
+  Collections4D.Collection.Base;
 
 type
-  TGuardedQueue<T> = class(TGuardedCollection<T>, IQueue<T>)
+  TGuardedQueue<T> = class(TBaseCollection<T>, IQueue<T>)
   private
     FItems: TQueue<T>;
 

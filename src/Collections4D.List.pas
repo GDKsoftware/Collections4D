@@ -6,13 +6,13 @@ uses
   System.Generics.Defaults,
   System.Generics.Collections,
   Collections4D.Interfaces,
-  Collections4D.Guarded;
+  Collections4D.Collection.Base;
 
 type
   // Shared by the lists with positions; the descendant decides where a new item goes.
   // An owning list frees an object when it leaves the list, except through Extract.
   // Items are released outside the lock: freeing them can run code of the caller.
-  TGuardedIndexedList<T> = class abstract(TGuardedCollection<T>, IReadOnlyCollection<T>, IReadOnlyList<T>)
+  TGuardedIndexedList<T> = class abstract(TBaseCollection<T>, IReadOnlyCollection<T>, IReadOnlyList<T>)
   private
     FItems: TList<T>;
     FComparer: IEqualityComparer<T>;

@@ -1,4 +1,4 @@
-unit Collections4D.Guarded;
+unit Collections4D.Collection.Base;
 
 interface
 
@@ -10,7 +10,7 @@ uses
 
 type
   // Base of the thread-safe collections: owns the lock and implements all reading on top of a snapshot.
-  TGuardedCollection<T> = class abstract(TInterfacedObject)
+  TBaseCollection<T> = class abstract(TInterfacedObject)
   private
     FLock: TCriticalSection;
 
@@ -52,14 +52,14 @@ implementation
 uses
   System.Rtti;
 
-{ TGuardedCollection<T> }
+{ TBaseCollection<T> }
 
-class procedure TGuardedCollection<T>.ReleaseItems(const Items: TArray<T>);
+class procedure TBaseCollection<T>.ReleaseItems(const Items: TArray<T>);
 begin
   ReleaseInstances<T>(Items);
 end;
 
-class procedure TGuardedCollection<T>.ReleaseInstances<U>(const Instances: TArray<U>);
+class procedure TBaseCollection<T>.ReleaseInstances<U>(const Instances: TArray<U>);
 begin
   const HoldsObjects = (GetTypeKind(U) = tkClass);
   if not HoldsObjects then
@@ -73,7 +73,7 @@ begin
   end;
 end;
 
-class function TGuardedCollection<T>.IsSameInstance<U>(const Left: U; const Right: U): Boolean;
+class function TBaseCollection<T>.IsSameInstance<U>(const Left: U; const Right: U): Boolean;
 begin
   const HoldsObjects = (GetTypeKind(U) = tkClass);
   if not HoldsObjects then
@@ -84,43 +84,43 @@ begin
   Result := (LeftValue.AsObject = RightValue.AsObject);
 end;
 
-constructor TGuardedCollection<T>.Create;
+constructor TBaseCollection<T>.Create;
 begin
   inherited Create;
   FLock := TCriticalSection.Create;
 end;
 
-destructor TGuardedCollection<T>.Destroy;
+destructor TBaseCollection<T>.Destroy;
 begin
   FLock.Free;
   inherited Destroy;
 end;
 
-function TGuardedCollection<T>.Contains(const Value: T): Boolean;
+function TBaseCollection<T>.Contains(const Value: T): Boolean;
 begin
   const Items = Query;
   Result := Items.Contains(Value);
 end;
 
-function TGuardedCollection<T>.ToArray: TArray<T>;
+function TBaseCollection<T>.ToArray: TArray<T>;
 begin
   Result := TakeSnapshot;
 end;
 
-function TGuardedCollection<T>.Query: TQuery<T>;
+function TBaseCollection<T>.Query: TQuery<T>;
 begin
   const Items = TakeSnapshot;
   const Comparer = EqualityComparer;
   Result := TQuery<T>.Create(Items, Comparer);
 end;
 
-function TGuardedCollection<T>.GetEnumerator: TSnapshotEnumerator<T>;
+function TBaseCollection<T>.GetEnumerator: TSnapshotEnumerator<T>;
 begin
   const Items = TakeSnapshot;
   Result := TSnapshotEnumerator<T>.Create(Items);
 end;
 
-function TGuardedCollection<T>.GetCount: Integer;
+function TBaseCollection<T>.GetCount: Integer;
 begin
   Lock;
   try
@@ -130,12 +130,12 @@ begin
   end;
 end;
 
-function TGuardedCollection<T>.GetIsEmpty: Boolean;
+function TBaseCollection<T>.GetIsEmpty: Boolean;
 begin
   Result := (GetCount = 0);
 end;
 
-function TGuardedCollection<T>.TakeSnapshot: TArray<T>;
+function TBaseCollection<T>.TakeSnapshot: TArray<T>;
 begin
   Lock;
   try
@@ -145,17 +145,17 @@ begin
   end;
 end;
 
-procedure TGuardedCollection<T>.Lock;
+procedure TBaseCollection<T>.Lock;
 begin
   FLock.Enter;
 end;
 
-procedure TGuardedCollection<T>.Unlock;
+procedure TBaseCollection<T>.Unlock;
 begin
   FLock.Leave;
 end;
 
-function TGuardedCollection<T>.EqualityComparer: IEqualityComparer<T>;
+function TBaseCollection<T>.EqualityComparer: IEqualityComparer<T>;
 begin
   Result := TEqualityComparer<T>.Default;
 end;

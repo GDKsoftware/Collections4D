@@ -7,13 +7,13 @@ uses
   System.Generics.Defaults,
   System.Generics.Collections,
   Collections4D.Interfaces,
-  Collections4D.Guarded;
+  Collections4D.Collection.Base;
 
 type
   // Shared by the dictionaries; the descendant decides how the pairs are stored.
   // Values are freed and managed keys and values released outside the lock: that can run code of the caller.
   // Every local that holds a removed or replaced item therefore lives until after Unlock.
-  TGuardedKeyedCollection<K, V> = class abstract(TGuardedCollection<TPair<K, V>>, IReadOnlyCollection<TPair<K, V>>, IReadOnlyDictionary<K, V>,
+  TGuardedKeyedCollection<K, V> = class abstract(TBaseCollection<TPair<K, V>>, IReadOnlyCollection<TPair<K, V>>, IReadOnlyDictionary<K, V>,
                                                  IDictionary<K, V>)
   private
     FOwnsValues: Boolean;
