@@ -67,4 +67,6 @@ This writes `10`, `20` and `30`.
 
 A position that does not exist raises `EIndexOutOfRange`.
 
+`NewSortedObjectList<TPerson>(Comparer, False)` makes a list of objects that it does not own, so you free them yourself.
+
 Do not change the sort order of an object while it is in the list, because the list then cannot find it any more.

@@ -103,4 +103,37 @@ The interfaces need a GUID. The container is in the unit `Collections4D.Containe
 
 Use a `TResolver` only inside the function that receives it, and do not store it.
 
-The [README](../README.md#container-behavior) has an example with a scope for each web request, and all rules of the container.
+## Rules
+
+### Registration
+
+- `Link` takes a class, a factory that receives a `TResolver` or a factory without parameters, each with an optional name.
+- `AsSingleton`, `AsScoped` and `AsTransient` set the lifetime. A link without any of them is transient: it gives a new object each time.
+- The last lifetime that is set wins. A container that was already built does not change; a later `Build` uses the new lifetime.
+- `Link` checks the registration at once and raises `ERegistration` when it refuses it.
+- A service is identified by its interface (GUID and type name) and an optional case-sensitive name. The interface needs a GUID.
+- A class must list the interface itself or inherit it from an ancestor class. Listing only a descendant of the interface is not enough.
+- Instantiations of a generic interface are separate services. A class that implements two instantiations of one generic interface is refused.
+- Two different interfaces with the same GUID (a copied GUID) are refused.
+
+### Construction
+
+- The container looks at the public constructors of the class, or of the nearest ancestor that declares one. It chooses the one with the most parameters that are all registered; equal candidates are an error.
+- Constructor parameters are interfaces and receive the unnamed registration. For other values or a named service, use a factory.
+- A constructor with a parameter without type information cannot be read. It is only reported when it is named `Create` and the class declares no other constructor that can be read; otherwise it is ignored.
+- Classes resolved by the container need public constructor RTTI, which Delphi generates by default.
+- Resolved classes need reference counting, such as `TInterfacedObject`; an object without it is never freed.
+
+### Validation
+
+- `Build` checks class registrations for missing dependencies, unusable constructors, circular dependencies and scoped services in a singleton. It reports all these problems at once, one per line, in `EContainerBuild`. When two cycles share services, a build may show only one of them.
+- `Build` does not look inside factories. Their problems raise `EResolve` when the service is resolved.
+
+### Factories
+
+- A `TResolver` is for use during the factory call. A stored one can report a false circular dependency and can keep the container alive.
+- Use the resolver in a factory, not a captured container or scope.
+
+### Lifetime
+
+- Singletons and scoped services are released in reverse order of creation. A scope keeps its container alive.

@@ -68,3 +68,5 @@ This writes `Alice`, `Bob` and `Carol`.
 | `for..in` | Goes through a copy of the items, so you can change the list inside the loop. | `for var Name in Names do Writeln(Name);` |
 
 A position that does not exist raises `EIndexOutOfRange`.
+
+`NewObjectList<TPerson>(False)` makes a list of objects that it does not own, so you free them yourself.
