@@ -22,6 +22,7 @@ type
     function CreateDoubleStore(Resolver: TResolver): IStore<TInvoice>;
     function CreateOakBranch(Resolver: TResolver): IBranch;
     function CreateOakLeaf(Resolver: TResolver): ILeaf;
+    function CreateSimpleOakLeaf: ILeaf;
     function CreateConnectionFromReport(Resolver: TResolver): IConnection;
     function CreateReportFromConnection(Resolver: TResolver): IReport;
     function CreateNothing(Resolver: TResolver): IGreeter;
@@ -104,7 +105,18 @@ type
     procedure Resolve_SingletonManyThreads_CreatedOnce;
 
     [Test]
+    procedure Resolve_AsTransient_NewInstanceEachTime;
+    [Test]
+    procedure Resolve_SimpleFactory_NewInstanceEachTime;
+    [Test]
+    procedure Resolve_SimpleFactoryAsSingleton_SameInstance;
+    [Test]
+    procedure Resolve_AnonymousSimpleFactory_DeliversNamedResult;
+
+    [Test]
     procedure Build_LaterRegistration_IsNotVisible;
+    [Test]
+    procedure Build_LifetimeSetAfterBuild_ChangesOnlyLaterBuild;
   end;
 
 implementation
@@ -140,7 +152,7 @@ end;
 
 procedure TContainerResolutionTests.Resolve_Transient_NewInstanceEachTime;
 begin
-  FBuilder.AddTransient<ILeaf, TLeaf>;
+  FBuilder.Link<ILeaf, TLeaf>;
   FContainer := FBuilder.Build;
 
   const First = FContainer.Resolve<ILeaf>;
@@ -152,7 +164,7 @@ end;
 
 procedure TContainerResolutionTests.Resolve_Singleton_SameInstance;
 begin
-  FBuilder.AddSingleton<ILeaf, TLeaf>;
+  FBuilder.Link<ILeaf, TLeaf>.AsSingleton;
   FContainer := FBuilder.Build;
 
   const First = FContainer.Resolve<ILeaf>;
@@ -163,8 +175,8 @@ end;
 
 procedure TContainerResolutionTests.Resolve_Named_ReturnsNamedService;
 begin
-  FBuilder.AddSingleton<ILeaf, TLeaf>;
-  FBuilder.AddSingleton<ILeaf>(CreateOakLeaf, OakName);
+  FBuilder.Link<ILeaf, TLeaf>.AsSingleton;
+  FBuilder.Link<ILeaf>(CreateOakLeaf, OakName).AsSingleton;
   FContainer := FBuilder.Build;
 
   const Unnamed = FContainer.Resolve<ILeaf>;
@@ -176,7 +188,7 @@ end;
 
 procedure TContainerResolutionTests.Resolve_NameInOtherCase_IsUnknown;
 begin
-  FBuilder.AddSingleton<ILeaf>(CreateOakLeaf, OakName);
+  FBuilder.Link<ILeaf>(CreateOakLeaf, OakName).AsSingleton;
   FContainer := FBuilder.Build;
 
   const ErrorMessage = CaptureResolveError(
@@ -190,9 +202,9 @@ end;
 
 procedure TContainerResolutionTests.Resolve_NestedDependencies_InjectsAll;
 begin
-  FBuilder.AddTransient<ILeaf, TLeaf>;
-  FBuilder.AddTransient<IBranch, TBranch>;
-  FBuilder.AddTransient<ITrunk, TTrunk>;
+  FBuilder.Link<ILeaf, TLeaf>;
+  FBuilder.Link<IBranch, TBranch>;
+  FBuilder.Link<ITrunk, TTrunk>;
   FContainer := FBuilder.Build;
 
   const Trunk = FContainer.Resolve<ITrunk>;
@@ -202,8 +214,8 @@ end;
 
 procedure TContainerResolutionTests.Resolve_NamedServiceThroughFactory_IsInjected;
 begin
-  FBuilder.AddSingleton<ILeaf>(CreateOakLeaf, OakName);
-  FBuilder.AddTransient<IBranch>(CreateOakBranch);
+  FBuilder.Link<ILeaf>(CreateOakLeaf, OakName).AsSingleton;
+  FBuilder.Link<IBranch>(CreateOakBranch);
   FContainer := FBuilder.Build;
 
   const Branch = FContainer.Resolve<IBranch>;
@@ -213,8 +225,8 @@ end;
 
 procedure TContainerResolutionTests.Resolve_ClassInheritingConstructor_IsCreated;
 begin
-  FBuilder.AddTransient<IConnection, TConnection>;
-  FBuilder.AddTransient<IOrderRepository, TInheritedRepository>;
+  FBuilder.Link<IConnection, TConnection>;
+  FBuilder.Link<IOrderRepository, TInheritedRepository>;
   FContainer := FBuilder.Build;
 
   const Repository = FContainer.Resolve<IOrderRepository>;
@@ -224,8 +236,8 @@ end;
 
 procedure TContainerResolutionTests.Resolve_BothInstantiations_DeliversEachItsOwn;
 begin
-  FBuilder.AddSingleton<IStore<TCustomer>, TCustomerStore>;
-  FBuilder.AddSingleton<IStore<TInvoice>, TInvoiceStore>;
+  FBuilder.Link<IStore<TCustomer>, TCustomerStore>.AsSingleton;
+  FBuilder.Link<IStore<TInvoice>, TInvoiceStore>.AsSingleton;
   FContainer := FBuilder.Build;
 
   const Customers = FContainer.Resolve<IStore<TCustomer>>;
@@ -237,9 +249,9 @@ end;
 
 procedure TContainerResolutionTests.Resolve_ConstructorWithBothInstantiations_InjectsEachItsOwn;
 begin
-  FBuilder.AddTransient<IStore<TCustomer>, TCustomerStore>;
-  FBuilder.AddTransient<IStore<TInvoice>, TInvoiceStore>;
-  FBuilder.AddTransient<IBilling, TBilling>;
+  FBuilder.Link<IStore<TCustomer>, TCustomerStore>;
+  FBuilder.Link<IStore<TInvoice>, TInvoiceStore>;
+  FBuilder.Link<IBilling, TBilling>;
   FContainer := FBuilder.Build;
 
   const Billing = FContainer.Resolve<IBilling>;
@@ -250,7 +262,7 @@ end;
 
 procedure TContainerResolutionTests.Resolve_OtherInstantiationOnly_IsNotRegistered;
 begin
-  FBuilder.AddSingleton<IStore<TCustomer>, TCustomerStore>;
+  FBuilder.Link<IStore<TCustomer>, TCustomerStore>.AsSingleton;
   FContainer := FBuilder.Build;
 
   var Invoices: IStore<TInvoice>;
@@ -267,8 +279,8 @@ end;
 
 procedure TContainerResolutionTests.Resolve_FactoryOfGenericInterface_DeliversResult;
 begin
-  FBuilder.AddSingleton<IStore<TCustomer>, TCustomerStore>;
-  FBuilder.AddTransient<IStore<TInvoice>>(CreateInvoiceStore);
+  FBuilder.Link<IStore<TCustomer>, TCustomerStore>.AsSingleton;
+  FBuilder.Link<IStore<TInvoice>>(CreateInvoiceStore);
   FContainer := FBuilder.Build;
 
   const Invoices = FContainer.Resolve<IStore<TInvoice>>;
@@ -278,7 +290,7 @@ end;
 
 procedure TContainerResolutionTests.Resolve_InstantiationFromAncestor_IsDelivered;
 begin
-  FBuilder.AddTransient<IStore<TInvoice>, TInheritedInvoiceStore>;
+  FBuilder.Link<IStore<TInvoice>, TInheritedInvoiceStore>;
   FContainer := FBuilder.Build;
 
   const Invoices = FContainer.Resolve<IStore<TInvoice>>;
@@ -288,7 +300,7 @@ end;
 
 procedure TContainerResolutionTests.Resolve_FactoryResultWithTwoInstantiations_RaisesResolve;
 begin
-  FBuilder.AddTransient<IStore<TInvoice>>(CreateDoubleStore);
+  FBuilder.Link<IStore<TInvoice>>(CreateDoubleStore);
   FContainer := FBuilder.Build;
 
   const ErrorMessage = CaptureResolveError(
@@ -302,7 +314,7 @@ end;
 
 procedure TContainerResolutionTests.Resolve_CopiedGuid_IsNotRegistered;
 begin
-  FBuilder.AddTransient<IGreeter, TGreeter>;
+  FBuilder.Link<IGreeter, TGreeter>;
   FContainer := FBuilder.Build;
 
   var Greeter: ICopiedGreeter;
@@ -337,7 +349,7 @@ end;
 
 procedure TContainerResolutionTests.TryResolve_Registered_ReturnsService;
 begin
-  FBuilder.AddTransient<ILeaf>(CreateOakLeaf, OakName);
+  FBuilder.Link<ILeaf>(CreateOakLeaf, OakName);
   FContainer := FBuilder.Build;
 
   var Leaf: ILeaf;
@@ -349,7 +361,7 @@ end;
 
 procedure TContainerResolutionTests.TryResolve_FactoryMissesDependency_Raises;
 begin
-  FBuilder.AddTransient<IReport>(CreateReportFromConnection);
+  FBuilder.Link<IReport>(CreateReportFromConnection);
   FContainer := FBuilder.Build;
 
   const ErrorMessage = CaptureResolveError(
@@ -364,14 +376,14 @@ end;
 
 procedure TContainerResolutionTests.Resolve_MissingBehindFactories_ReportsFullPath;
 begin
-  FBuilder.AddTransient<IOrderService, TOrderService>;
-  FBuilder.AddSingleton<IOrderRepository>(
+  FBuilder.Link<IOrderService, TOrderService>;
+  FBuilder.Link<IOrderRepository>(
     function(Resolver: TResolver): IOrderRepository
     begin
       Resolver.Resolve<IReport>;
       Result := nil;
-    end);
-  FBuilder.AddTransient<IReport>(CreateReportFromConnection);
+    end).AsSingleton;
+  FBuilder.Link<IReport>(CreateReportFromConnection);
   FContainer := FBuilder.Build;
 
   const ErrorMessage = CaptureResolveError(
@@ -446,8 +458,8 @@ end;
 
 procedure TContainerResolutionTests.Resolve_FactoryCycle_RaisesWithPath;
 begin
-  FBuilder.AddTransient<IConnection>(CreateConnectionFromReport);
-  FBuilder.AddSingleton<IReport>(CreateReportFromConnection);
+  FBuilder.Link<IConnection>(CreateConnectionFromReport);
+  FBuilder.Link<IReport>(CreateReportFromConnection).AsSingleton;
   FContainer := FBuilder.Build;
 
   const ErrorMessage = CaptureResolveError(
@@ -461,9 +473,9 @@ end;
 
 procedure TContainerResolutionTests.Resolve_CycleBehindService_ReportsOnlyTheCycle;
 begin
-  FBuilder.AddTransient<IOrderRepository, TOrderRepository>;
-  FBuilder.AddTransient<IConnection>(CreateConnectionFromReport, '');
-  FBuilder.AddTransient<IReport>(CreateReportFromConnection);
+  FBuilder.Link<IOrderRepository, TOrderRepository>;
+  FBuilder.Link<IConnection>(CreateConnectionFromReport, '');
+  FBuilder.Link<IReport>(CreateReportFromConnection);
   FContainer := FBuilder.Build;
 
   const ErrorMessage = CaptureResolveError(
@@ -477,7 +489,7 @@ end;
 
 procedure TContainerResolutionTests.Resolve_FactoryReturnsNil_RaisesResolve;
 begin
-  FBuilder.AddSingleton<IGreeter>(CreateNothing);
+  FBuilder.Link<IGreeter>(CreateNothing).AsSingleton;
   FContainer := FBuilder.Build;
 
   const ErrorMessage = CaptureResolveError(
@@ -491,7 +503,7 @@ end;
 
 procedure TContainerResolutionTests.Resolve_FactoryResultWithoutInterface_RaisesResolve;
 begin
-  FBuilder.AddTransient<IGreeter>(CreateOtherGreeter);
+  FBuilder.Link<IGreeter>(CreateOtherGreeter);
   FContainer := FBuilder.Build;
 
   const ErrorMessage = CaptureResolveError(
@@ -505,7 +517,7 @@ end;
 
 procedure TContainerResolutionTests.Resolve_ClassNotProvidingInterface_FreesAndRaises;
 begin
-  FBuilder.AddTransient<ILeaf, TEmptyDelegatingLeaf>;
+  FBuilder.Link<ILeaf, TEmptyDelegatingLeaf>;
   FContainer := FBuilder.Build;
 
   const ErrorMessage = CaptureResolveError(
@@ -520,7 +532,7 @@ end;
 
 procedure TContainerResolutionTests.Resolve_ConstructorRaises_PassesThrough;
 begin
-  FBuilder.AddTransient<ILeaf, TBrittleLeaf>;
+  FBuilder.Link<ILeaf, TBrittleLeaf>;
   FContainer := FBuilder.Build;
   TBrittleLeaf.FailuresLeft := 1;
 
@@ -535,7 +547,7 @@ end;
 
 procedure TContainerResolutionTests.Resolve_FactoryRaises_PassesThrough;
 begin
-  FBuilder.AddSingleton<ILeaf>(CreateBrokenLeaf);
+  FBuilder.Link<ILeaf>(CreateBrokenLeaf).AsSingleton;
   FContainer := FBuilder.Build;
 
   Assert.WillRaiseWithMessage(
@@ -550,13 +562,13 @@ end;
 
 procedure TContainerResolutionTests.Resolve_SecondArgumentRaises_ReleasesTheFirst;
 begin
-  FBuilder.AddTransient<ILeaf, TLeaf>;
-  FBuilder.AddTransient<IGreeter>(
+  FBuilder.Link<ILeaf, TLeaf>;
+  FBuilder.Link<IGreeter>(
     function(Resolver: TResolver): IGreeter
     begin
       raise EBrokenConstructor.Create('The greeter broke');
     end);
-  FBuilder.AddTransient<IBranch, TTwoLeafBranch>;
+  FBuilder.Link<IBranch, TTwoLeafBranch>;
   FContainer := FBuilder.Build;
 
   Assert.WillRaise(
@@ -570,7 +582,7 @@ end;
 
 procedure TContainerResolutionTests.Resolve_SingletonConstructorRaises_RetriesNextTime;
 begin
-  FBuilder.AddSingleton<ILeaf, TBrittleLeaf>;
+  FBuilder.Link<ILeaf, TBrittleLeaf>.AsSingleton;
   FContainer := FBuilder.Build;
   TBrittleLeaf.FailuresLeft := 1;
 
@@ -587,7 +599,7 @@ end;
 
 procedure TContainerResolutionTests.Resolve_SingletonManyThreads_CreatedOnce;
 begin
-  FBuilder.AddSingleton<ILeaf, TSlowLeaf>;
+  FBuilder.Link<ILeaf, TSlowLeaf>.AsSingleton;
   FContainer := FBuilder.Build;
   const Container = FContainer;
   var Leaves: TArray<ILeaf>;
@@ -606,15 +618,80 @@ begin
   end;
 end;
 
+procedure TContainerResolutionTests.Resolve_AsTransient_NewInstanceEachTime;
+begin
+  FBuilder.Link<ILeaf, TLeaf>.AsTransient;
+  FContainer := FBuilder.Build;
+
+  const First = FContainer.Resolve<ILeaf>;
+  const Second = FContainer.Resolve<ILeaf>;
+
+  Assert.IsTrue(First <> Second);
+end;
+
+procedure TContainerResolutionTests.Resolve_SimpleFactory_NewInstanceEachTime;
+begin
+  FBuilder.Link<ILeaf>(CreateSimpleOakLeaf);
+  FContainer := FBuilder.Build;
+
+  const First = FContainer.Resolve<ILeaf>;
+  const Second = FContainer.Resolve<ILeaf>;
+
+  Assert.IsTrue(First <> Second);
+  Assert.AreEqual(OakName, First.Name);
+end;
+
+procedure TContainerResolutionTests.Resolve_SimpleFactoryAsSingleton_SameInstance;
+begin
+  FBuilder.Link<ILeaf>(CreateSimpleOakLeaf, OakName).AsSingleton;
+  FContainer := FBuilder.Build;
+
+  const First = FContainer.Resolve<ILeaf>(OakName);
+  const Second = FContainer.Resolve<ILeaf>(OakName);
+
+  Assert.IsTrue(First = Second);
+  Assert.AreEqual(OakName, First.Name);
+end;
+
+procedure TContainerResolutionTests.Resolve_AnonymousSimpleFactory_DeliversNamedResult;
+begin
+  FBuilder.Link<ILeaf>(
+    function: ILeaf
+    begin
+      Result := TLeaf.CreateNamed(OakName);
+    end);
+  FContainer := FBuilder.Build;
+
+  const Leaf = FContainer.Resolve<ILeaf>;
+
+  Assert.AreEqual(OakName, Leaf.Name);
+end;
+
 procedure TContainerResolutionTests.Build_LaterRegistration_IsNotVisible;
 begin
   FContainer := FBuilder.Build;
-  FBuilder.AddTransient<ILeaf, TLeaf>;
+  FBuilder.Link<ILeaf, TLeaf>;
 
   var Leaf: ILeaf;
   const Found = FContainer.TryResolve<ILeaf>(Leaf);
 
   Assert.IsFalse(Found);
+end;
+
+procedure TContainerResolutionTests.Build_LifetimeSetAfterBuild_ChangesOnlyLaterBuild;
+begin
+  const Link = FBuilder.Link<ILeaf, TLeaf>;
+  FContainer := FBuilder.Build;
+
+  Link.AsSingleton;
+
+  const LaterContainer = FBuilder.Build;
+  const First = FContainer.Resolve<ILeaf>;
+  const Second = FContainer.Resolve<ILeaf>;
+  const LaterFirst = LaterContainer.Resolve<ILeaf>;
+  const LaterSecond = LaterContainer.Resolve<ILeaf>;
+  Assert.IsTrue(First <> Second);
+  Assert.IsTrue(LaterFirst = LaterSecond);
 end;
 
 function TContainerResolutionTests.CaptureResolveError(const Action: TProc): string;
@@ -644,6 +721,11 @@ function TContainerResolutionTests.CreateOakBranch(Resolver: TResolver): IBranch
 begin
   const Leaf = Resolver.Resolve<ILeaf>(OakName);
   Result := TBranch.Create(Leaf);
+end;
+
+function TContainerResolutionTests.CreateSimpleOakLeaf: ILeaf;
+begin
+  Result := TLeaf.CreateNamed(OakName);
 end;
 
 function TContainerResolutionTests.CreateOakLeaf(Resolver: TResolver): ILeaf;

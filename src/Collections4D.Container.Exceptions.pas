@@ -20,6 +20,7 @@ resourcestring
   CopiedGuidMessage = 'Interfaces %s and %s have the same GUID';
   SiblingInterfacesMessage = 'Class %s implements %s and %s, which share one GUID, so a lookup cannot tell them apart';
   BuilderNotCreatedMessage = 'Cannot register interface %s: the builder was not created with TContainerBuilder.New';
+  LinkNotObtainedMessage = 'The service link was not obtained through TContainerBuilder.Link';
   BuildWithoutBuilderMessage = 'Cannot build the container: the builder was not created with TContainerBuilder.New';
 
   // The lines of EContainerBuild; a path reads like IOrderService -> IOrderRepository.

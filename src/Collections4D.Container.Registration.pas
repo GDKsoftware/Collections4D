@@ -32,6 +32,21 @@ type
     function GetLifetime: TLifetime;
   end;
 
+  TContainerRegistry = class;
+
+  TRegistryLink = class(TInterfacedObject, IServiceLink)
+  private
+    FRegistry: TContainerRegistry;
+    // Keeps the registry alive for as long as the link exists.
+    FRegistryReference: IContainerBuilder;
+    FPosition: Integer;
+
+  public
+    constructor Create(const Registry: TContainerRegistry; const Position: Integer);
+
+    procedure SetLifetime(const Lifetime: TLifetime);
+  end;
+
   TContainerRegistry = class(TInterfacedObject, IContainerBuilder)
   private
     FLock: TCriticalSection;
@@ -41,7 +56,9 @@ type
     procedure GuardImplements(const InterfaceType: PTypeInfo; const ImplementationClass: TClass);
     procedure GuardUnambiguous(const ImplementationClass: TClass);
     procedure GuardFactory(const InterfaceType: PTypeInfo; const Factory: TServiceFactory);
-    procedure Append(const Registration: IRegistration);
+    // Returns the position of the registration, which never changes.
+    function Append(const Registration: IRegistration): Integer;
+    function CreateLink(const Position: Integer): IServiceLink;
 
     // Called inside the lock.
     procedure GuardUnique(const Registration: IRegistration);
@@ -51,8 +68,9 @@ type
     constructor Create;
     destructor Destroy; override;
 
-    procedure AddClass(const InterfaceType: PTypeInfo; const ImplementationClass: TClass; const Lifetime: TLifetime; const Name: string);
-    procedure AddFactory(const InterfaceType: PTypeInfo; const Factory: TServiceFactory; const Lifetime: TLifetime; const Name: string);
+    function LinkClass(const InterfaceType: PTypeInfo; const ImplementationClass: TClass; const Name: string): IServiceLink;
+    function LinkFactory(const InterfaceType: PTypeInfo; const Factory: TServiceFactory; const Name: string): IServiceLink;
+    procedure ChangeLifetime(const Position: Integer; const Lifetime: TLifetime);
 
     function GetRegistrations: TArray<IRegistration>;
   end;
@@ -116,6 +134,21 @@ begin
   Result := FLifetime;
 end;
 
+{ TRegistryLink }
+
+constructor TRegistryLink.Create(const Registry: TContainerRegistry; const Position: Integer);
+begin
+  inherited Create;
+  FRegistry          := Registry;
+  FRegistryReference := Registry;
+  FPosition          := Position;
+end;
+
+procedure TRegistryLink.SetLifetime(const Lifetime: TLifetime);
+begin
+  FRegistry.ChangeLifetime(FPosition, Lifetime);
+end;
+
 { TContainerRegistry }
 
 constructor TContainerRegistry.Create;
@@ -132,23 +165,36 @@ begin
   inherited Destroy;
 end;
 
-procedure TContainerRegistry.AddClass(const InterfaceType: PTypeInfo; const ImplementationClass: TClass; const Lifetime: TLifetime; const Name: string);
+function TContainerRegistry.LinkClass(const InterfaceType: PTypeInfo; const ImplementationClass: TClass; const Name: string): IServiceLink;
 begin
   GuardGuid(InterfaceType);
   GuardImplements(InterfaceType, ImplementationClass);
   GuardUnambiguous(ImplementationClass);
 
-  const Registration: IRegistration = TRegistration.Create(InterfaceType, ImplementationClass, Lifetime, Name);
-  Append(Registration);
+  const Registration: IRegistration = TRegistration.Create(InterfaceType, ImplementationClass, TLifetime.Transient, Name);
+  const Position = Append(Registration);
+  Result := CreateLink(Position);
 end;
 
-procedure TContainerRegistry.AddFactory(const InterfaceType: PTypeInfo; const Factory: TServiceFactory; const Lifetime: TLifetime; const Name: string);
+function TContainerRegistry.LinkFactory(const InterfaceType: PTypeInfo; const Factory: TServiceFactory; const Name: string): IServiceLink;
 begin
   GuardGuid(InterfaceType);
   GuardFactory(InterfaceType, Factory);
 
-  const Registration: IRegistration = TRegistration.Create(InterfaceType, Factory, Lifetime, Name);
-  Append(Registration);
+  const Registration: IRegistration = TRegistration.Create(InterfaceType, Factory, TLifetime.Transient, Name);
+  const Position = Append(Registration);
+  Result := CreateLink(Position);
+end;
+
+procedure TContainerRegistry.ChangeLifetime(const Position: Integer; const Lifetime: TLifetime);
+begin
+  FLock.Enter;
+  try
+    const Existing = FRegistrations[Position];
+    FRegistrations[Position] := TRegistration.Create(Existing.InterfaceType, Existing.ImplementationClass, Existing.Factory, Lifetime, Existing.Name);
+  finally
+    FLock.Leave;
+  end;
 end;
 
 function TContainerRegistry.GetRegistrations: TArray<IRegistration>;
@@ -204,15 +250,20 @@ begin
   end;
 end;
 
-procedure TContainerRegistry.Append(const Registration: IRegistration);
+function TContainerRegistry.Append(const Registration: IRegistration): Integer;
 begin
   FLock.Enter;
   try
     GuardUnique(Registration);
-    FRegistrations.Add(Registration);
+    Result := Integer(FRegistrations.Add(Registration));
   finally
     FLock.Leave;
   end;
+end;
+
+function TContainerRegistry.CreateLink(const Position: Integer): IServiceLink;
+begin
+  Result := TRegistryLink.Create(Self, Position);
 end;
 
 procedure TContainerRegistry.GuardUnique(const Registration: IRegistration);

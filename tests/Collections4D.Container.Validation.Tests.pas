@@ -107,6 +107,8 @@ type
     [Test]
     procedure Build_ScopedInSingleton_Raises;
     [Test]
+    procedure Build_LifetimeSetLater_IsValidated;
+    [Test]
     procedure Build_ScopedBehindTransients_ReportsFullPath;
     [Test]
     procedure Build_ScopedAlongTwoRoutes_ReportsOnce;
@@ -154,10 +156,10 @@ end;
 
 procedure TContainerValidationTests.Build_Twice_IsAccepted;
 begin
-  FBuilder.AddTransient<IConnection, TConnection>;
+  FBuilder.Link<IConnection, TConnection>;
   const First = FBuilder.Build;
 
-  FBuilder.AddTransient<IReport, TReport>;
+  FBuilder.Link<IReport, TReport>;
   const Second = FBuilder.Build;
 
   Assert.AreEqual<NativeInt>(1, Length(First.Model.GetRegistrations));
@@ -166,10 +168,10 @@ end;
 
 procedure TContainerValidationTests.Build_CompleteGraph_PlansEveryParameter;
 begin
-  FBuilder.AddTransient<IOrderService, TDiamondService>;
-  FBuilder.AddTransient<IOrderRepository, TOrderRepository>;
-  FBuilder.AddSingleton<IReport, TPlainReport>;
-  FBuilder.AddTransient<IConnection, TConnection>;
+  FBuilder.Link<IOrderService, TDiamondService>;
+  FBuilder.Link<IOrderRepository, TOrderRepository>;
+  FBuilder.Link<IReport, TPlainReport>.AsSingleton;
+  FBuilder.Link<IConnection, TConnection>;
   const Container = FBuilder.Build;
   const Registrations = Container.Model.GetRegistrations;
 
@@ -185,7 +187,7 @@ end;
 
 procedure TContainerValidationTests.Build_Factory_HasNoPlan;
 begin
-  FBuilder.AddTransient<IConnection>(CreateConnection);
+  FBuilder.Link<IConnection>(CreateConnection);
   const Container = FBuilder.Build;
   const Registrations = Container.Model.GetRegistrations;
 
@@ -197,7 +199,7 @@ end;
 
 procedure TContainerValidationTests.Build_ClassWithoutConstructor_UsesTObject;
 begin
-  FBuilder.AddTransient<IConnection, TConnection>;
+  FBuilder.Link<IConnection, TConnection>;
   const Container = FBuilder.Build;
 
   const Plan = GetPlan(Container, 0);
@@ -208,8 +210,8 @@ end;
 
 procedure TContainerValidationTests.Build_InheritedConstructor_IsUsed;
 begin
-  FBuilder.AddTransient<IOrderRepository, TInheritedRepository>;
-  FBuilder.AddTransient<IConnection, TConnection>;
+  FBuilder.Link<IOrderRepository, TInheritedRepository>;
+  FBuilder.Link<IConnection, TConnection>;
   const Container = FBuilder.Build;
 
   const Plan = GetPlan(Container, 0);
@@ -221,9 +223,9 @@ end;
 
 procedure TContainerValidationTests.Build_TwoConstructors_ChoosesLargestKnown;
 begin
-  FBuilder.AddTransient<IOrderService, TGrowingService>;
-  FBuilder.AddTransient<IConnection, TConnection>;
-  FBuilder.AddTransient<IReport, TPlainReport>;
+  FBuilder.Link<IOrderService, TGrowingService>;
+  FBuilder.Link<IConnection, TConnection>;
+  FBuilder.Link<IReport, TPlainReport>;
   const Container = FBuilder.Build;
 
   const Plan = GetPlan(Container, 0);
@@ -234,9 +236,9 @@ end;
 
 procedure TContainerValidationTests.Build_PrivateConstructor_IsIgnored;
 begin
-  FBuilder.AddTransient<IOrderService, THiddenConstructorService>;
-  FBuilder.AddTransient<IConnection, TConnection>;
-  FBuilder.AddTransient<IReport, TPlainReport>;
+  FBuilder.Link<IOrderService, THiddenConstructorService>;
+  FBuilder.Link<IConnection, TConnection>;
+  FBuilder.Link<IReport, TPlainReport>;
   const Container = FBuilder.Build;
 
   const Plan = GetPlan(Container, 0);
@@ -247,19 +249,19 @@ end;
 
 procedure TContainerValidationTests.Build_Diamond_IsAccepted;
 begin
-  FBuilder.AddSingleton<IOrderService, TDiamondService>;
-  FBuilder.AddTransient<IOrderRepository, TOrderRepository>;
-  FBuilder.AddTransient<IReport, TReport>;
-  FBuilder.AddTransient<IConnection, TConnection>;
+  FBuilder.Link<IOrderService, TDiamondService>.AsSingleton;
+  FBuilder.Link<IOrderRepository, TOrderRepository>;
+  FBuilder.Link<IReport, TReport>;
+  FBuilder.Link<IConnection, TConnection>;
 
   CheckBuildError([]);
 end;
 
 procedure TContainerValidationTests.Build_BothInstantiations_PlansEachItsOwn;
 begin
-  FBuilder.AddTransient<IBilling, TBilling>;
-  FBuilder.AddTransient<IStore<TCustomer>, TCustomerStore>;
-  FBuilder.AddTransient<IStore<TInvoice>, TInvoiceStore>;
+  FBuilder.Link<IBilling, TBilling>;
+  FBuilder.Link<IStore<TCustomer>, TCustomerStore>;
+  FBuilder.Link<IStore<TInvoice>, TInvoiceStore>;
 
   const Container = FBuilder.Build;
   const Plan = GetPlan(Container, 0);
@@ -272,52 +274,52 @@ end;
 
 procedure TContainerValidationTests.Build_OtherInstantiationOnly_IsMissing;
 begin
-  FBuilder.AddTransient<IBilling, TBilling>;
-  FBuilder.AddTransient<IStore<TCustomer>, TCustomerStore>;
+  FBuilder.Link<IBilling, TBilling>;
+  FBuilder.Link<IStore<TCustomer>, TCustomerStore>;
 
   CheckBuildError(['IBilling -> IStore<Collections4D.Container.TestTypes.TInvoice> (not registered)']);
 end;
 
 procedure TContainerValidationTests.Build_MissingDependency_ReportsPath;
 begin
-  FBuilder.AddTransient<IOrderService, TOrderService>;
-  FBuilder.AddTransient<IOrderRepository, TOrderRepository>;
+  FBuilder.Link<IOrderService, TOrderService>;
+  FBuilder.Link<IOrderRepository, TOrderRepository>;
 
   CheckBuildError(['IOrderService -> IOrderRepository -> IConnection (not registered)']);
 end;
 
 procedure TContainerValidationTests.Build_MissingDependency_DoesNotFallBackToTObject;
 begin
-  FBuilder.AddTransient<IReport, TReport>;
+  FBuilder.Link<IReport, TReport>;
 
   CheckBuildError(['IReport -> IConnection (not registered)']);
 end;
 
 procedure TContainerValidationTests.Build_MissingDependencyOfNamedService_ShowsName;
 begin
-  FBuilder.AddTransient<IReport, TReport>('csv');
+  FBuilder.Link<IReport, TReport>('csv');
 
   CheckBuildError(['IReport("csv") -> IConnection (not registered)']);
 end;
 
 procedure TContainerValidationTests.Build_DependencyOnlyRegisteredByName_IsMissing;
 begin
-  FBuilder.AddTransient<IReport, TReport>;
-  FBuilder.AddTransient<IConnection, TConnection>('main');
+  FBuilder.Link<IReport, TReport>;
+  FBuilder.Link<IConnection, TConnection>('main');
 
   CheckBuildError(['IReport -> IConnection (not registered)']);
 end;
 
 procedure TContainerValidationTests.Build_ParameterWithoutGuid_IsMissing;
 begin
-  FBuilder.AddTransient<IOrderService, TWithoutGuidService>;
+  FBuilder.Link<IOrderService, TWithoutGuidService>;
 
   CheckBuildError(['IOrderService -> IWithoutGuid (not registered)']);
 end;
 
 procedure TContainerValidationTests.Build_NoUsableConstructor_ReportsEveryParameterOfTheLargest;
 begin
-  FBuilder.AddTransient<IOrderService, TGrowingService>;
+  FBuilder.Link<IOrderService, TGrowingService>;
 
   CheckBuildError(['IOrderService -> IConnection (not registered)',
                    'IOrderService -> IReport (not registered)',
@@ -326,107 +328,107 @@ end;
 
 procedure TContainerValidationTests.Build_NoUsableConstructorOfEqualSize_ReportsTheFirstDeclared;
 begin
-  FBuilder.AddTransient<IOrderService, TAmbiguousService>;
+  FBuilder.Link<IOrderService, TAmbiguousService>;
 
   CheckBuildError(['IOrderService -> IConnection (not registered)']);
 end;
 
 procedure TContainerValidationTests.Build_SameMissingParameterTwice_ReportsOnce;
 begin
-  FBuilder.AddTransient<IOrderService, TTwiceService>;
+  FBuilder.Link<IOrderService, TTwiceService>;
 
   CheckBuildError(['IOrderService -> IConnection (not registered)']);
 end;
 
 procedure TContainerValidationTests.Build_ProblemAlongTwoRoutes_ReportsOnce;
 begin
-  FBuilder.AddTransient<IScreen, TTwoRouteScreen>;
-  FBuilder.AddTransient<IOrderService, TOrderService>;
-  FBuilder.AddTransient<IOrderRepository, TOrderRepository>;
+  FBuilder.Link<IScreen, TTwoRouteScreen>;
+  FBuilder.Link<IOrderService, TOrderService>;
+  FBuilder.Link<IOrderRepository, TOrderRepository>;
 
   CheckBuildError(['IScreen -> IOrderService -> IOrderRepository -> IConnection (not registered)']);
 end;
 
 procedure TContainerValidationTests.Build_AmbiguousConstructors_Raises;
 begin
-  FBuilder.AddTransient<IOrderService, TAmbiguousService>;
-  FBuilder.AddTransient<IConnection, TConnection>;
-  FBuilder.AddTransient<IReport, TPlainReport>;
+  FBuilder.Link<IOrderService, TAmbiguousService>;
+  FBuilder.Link<IConnection, TConnection>;
+  FBuilder.Link<IReport, TPlainReport>;
 
   CheckBuildError(['TAmbiguousService (ambiguous constructors)']);
 end;
 
 procedure TContainerValidationTests.Build_TextParameter_IsNotAnInterface;
 begin
-  FBuilder.AddTransient<IOrderService, TTextService>;
+  FBuilder.Link<IOrderService, TTextService>;
 
   CheckBuildError(['TTextService.Create: parameter Name (string) is not an interface']);
 end;
 
 procedure TContainerValidationTests.Build_ClassRegisteredTwice_ReportsParameterOnce;
 begin
-  FBuilder.AddTransient<IOrderService, TTextScreen>;
-  FBuilder.AddTransient<IScreen, TTextScreen>;
+  FBuilder.Link<IOrderService, TTextScreen>;
+  FBuilder.Link<IScreen, TTextScreen>;
 
   CheckBuildError(['TTextScreen.Create: parameter Name (string) is not an interface']);
 end;
 
 procedure TContainerValidationTests.Build_VarParameter_IsNotAnInterface;
 begin
-  FBuilder.AddTransient<IOrderService, TVarService>;
-  FBuilder.AddTransient<IConnection, TConnection>;
+  FBuilder.Link<IOrderService, TVarService>;
+  FBuilder.Link<IConnection, TConnection>;
 
   CheckBuildError(['TVarService.Create: parameter Connection (IConnection) is not an interface']);
 end;
 
 procedure TContainerValidationTests.Build_OutParameter_IsNotAnInterface;
 begin
-  FBuilder.AddTransient<IOrderService, TOutService>;
-  FBuilder.AddTransient<IConnection, TConnection>;
+  FBuilder.Link<IOrderService, TOutService>;
+  FBuilder.Link<IConnection, TConnection>;
 
   CheckBuildError(['TOutService.Create: parameter Connection (IConnection) is not an interface']);
 end;
 
 procedure TContainerValidationTests.Build_ArrayParameter_IsNotAnInterface;
 begin
-  FBuilder.AddTransient<IOrderService, TArrayService>;
-  FBuilder.AddTransient<IConnection, TConnection>;
+  FBuilder.Link<IOrderService, TArrayService>;
+  FBuilder.Link<IConnection, TConnection>;
 
   CheckBuildError(['TArrayService.Create: parameter Connections (IConnection) is not an interface']);
 end;
 
 procedure TContainerValidationTests.Build_UntypedParameter_IsNotAnInterface;
 begin
-  FBuilder.AddTransient<IOrderService, TUntypedService>;
+  FBuilder.Link<IOrderService, TUntypedService>;
 
   CheckBuildError(['TUntypedService.Create: parameter Buffer (untyped) is not an interface']);
 end;
 
 procedure TContainerValidationTests.Build_ConstructorWithoutTypeInfo_Raises;
 begin
-  FBuilder.AddTransient<IOrderService, TSparseService>;
+  FBuilder.Link<IOrderService, TSparseService>;
 
   CheckBuildError(['TSparseService.Create: a parameter has no type information']);
 end;
 
 procedure TContainerValidationTests.Build_InheritedConstructorWithoutTypeInfo_NamesDeclaringClass;
 begin
-  FBuilder.AddTransient<IOrderService, TInheritedSparseService>;
+  FBuilder.Link<IOrderService, TInheritedSparseService>;
 
   CheckBuildError(['TSparseService.Create: a parameter has no type information']);
 end;
 
 procedure TContainerValidationTests.Build_OtherMethodWithoutTypeInfo_IsAccepted;
 begin
-  FBuilder.AddTransient<IOrderService, TSparseReportingService>;
+  FBuilder.Link<IOrderService, TSparseReportingService>;
 
   CheckBuildError([]);
 end;
 
 procedure TContainerValidationTests.Build_UsableConstructorBesideOneWithoutTypeInfo_IsUsed;
 begin
-  FBuilder.AddTransient<IOrderService, TPartlySparseService>;
-  FBuilder.AddTransient<IConnection, TConnection>;
+  FBuilder.Link<IOrderService, TPartlySparseService>;
+  FBuilder.Link<IConnection, TConnection>;
   const Container = FBuilder.Build;
 
   const Plan = GetPlan(Container, 0);
@@ -436,8 +438,8 @@ end;
 
 procedure TContainerValidationTests.Build_TwoErrors_ReportsBoth;
 begin
-  FBuilder.AddTransient<IReport, TReport>;
-  FBuilder.AddTransient<IOrderService, TTextService>;
+  FBuilder.Link<IReport, TReport>;
+  FBuilder.Link<IOrderService, TTextService>;
 
   CheckBuildError(['IReport -> IConnection (not registered)',
                    'TTextService.Create: parameter Name (string) is not an interface']);
@@ -445,99 +447,112 @@ end;
 
 procedure TContainerValidationTests.Build_Cycle_ReportsPath;
 begin
-  FBuilder.AddTransient<IConnection, TReportingConnection>;
-  FBuilder.AddTransient<IReport, TReport>;
+  FBuilder.Link<IConnection, TReportingConnection>;
+  FBuilder.Link<IReport, TReport>;
 
   CheckBuildError(['IConnection -> IReport -> IConnection (circular)']);
 end;
 
 procedure TContainerValidationTests.Build_CycleBehindService_ReportsOnlyTheCycle;
 begin
-  FBuilder.AddTransient<IOrderService, TOrderService>;
-  FBuilder.AddTransient<IOrderRepository, TOrderRepository>;
-  FBuilder.AddTransient<IConnection, TReportingConnection>;
-  FBuilder.AddTransient<IReport, TReport>;
+  FBuilder.Link<IOrderService, TOrderService>;
+  FBuilder.Link<IOrderRepository, TOrderRepository>;
+  FBuilder.Link<IConnection, TReportingConnection>;
+  FBuilder.Link<IReport, TReport>;
 
   CheckBuildError(['IConnection -> IReport -> IConnection (circular)']);
 end;
 
 procedure TContainerValidationTests.Build_FactoryBreaksCycle_IsAccepted;
 begin
-  FBuilder.AddTransient<IConnection, TReportingConnection>;
-  FBuilder.AddTransient<IReport>(CreateReport);
+  FBuilder.Link<IConnection, TReportingConnection>;
+  FBuilder.Link<IReport>(CreateReport);
 
   CheckBuildError([]);
 end;
 
 procedure TContainerValidationTests.Build_ScopedInSingleton_Raises;
 begin
-  FBuilder.AddSingleton<IReport, TReport>;
-  FBuilder.AddScoped<IConnection, TConnection>;
+  FBuilder.Link<IReport, TReport>.AsSingleton;
+  FBuilder.Link<IConnection, TConnection>.AsScoped;
 
   CheckBuildError(['IReport -> IConnection (scoped service in a singleton)']);
 end;
 
+procedure TContainerValidationTests.Build_LifetimeSetLater_IsValidated;
+begin
+  const ConnectionLink = FBuilder.Link<IConnection, TConnection>;
+  FBuilder.Link<IReport, TReport>.AsSingleton;
+  CheckBuildError([]);
+
+  ConnectionLink.AsScoped;
+  CheckBuildError(['IReport -> IConnection (scoped service in a singleton)']);
+
+  ConnectionLink.AsTransient;
+  CheckBuildError([]);
+end;
+
 procedure TContainerValidationTests.Build_ScopedBehindTransients_ReportsFullPath;
 begin
-  FBuilder.AddSingleton<IScreen, TScreen>('main');
-  FBuilder.AddTransient<IOrderService, TOrderService>;
-  FBuilder.AddTransient<IOrderRepository, TOrderRepository>;
-  FBuilder.AddScoped<IConnection, TConnection>;
+  FBuilder.Link<IScreen, TScreen>('main').AsSingleton;
+  FBuilder.Link<IOrderService, TOrderService>;
+  FBuilder.Link<IOrderRepository, TOrderRepository>;
+  FBuilder.Link<IConnection, TConnection>.AsScoped;
 
   CheckBuildError(['IScreen("main") -> IOrderService -> IOrderRepository -> IConnection (scoped service in a singleton)']);
 end;
 
 procedure TContainerValidationTests.Build_ScopedAlongTwoRoutes_ReportsOnce;
 begin
-  FBuilder.AddSingleton<IOrderService, TDiamondService>;
-  FBuilder.AddTransient<IOrderRepository, TOrderRepository>;
-  FBuilder.AddTransient<IReport, TReport>;
-  FBuilder.AddScoped<IConnection, TConnection>;
+  FBuilder.Link<IOrderService, TDiamondService>.AsSingleton;
+  FBuilder.Link<IOrderRepository, TOrderRepository>;
+  FBuilder.Link<IReport, TReport>;
+  FBuilder.Link<IConnection, TConnection>.AsScoped;
 
   CheckBuildError(['IOrderService -> IOrderRepository -> IConnection (scoped service in a singleton)']);
 end;
 
 procedure TContainerValidationTests.Build_ScopedBehindOtherSingleton_ReportsThatSingleton;
 begin
-  FBuilder.AddSingleton<IScreen, TScreen>;
-  FBuilder.AddSingleton<IOrderService, TOrderService>;
-  FBuilder.AddScoped<IOrderRepository, TOrderRepository>;
-  FBuilder.AddTransient<IConnection, TConnection>;
+  FBuilder.Link<IScreen, TScreen>.AsSingleton;
+  FBuilder.Link<IOrderService, TOrderService>.AsSingleton;
+  FBuilder.Link<IOrderRepository, TOrderRepository>.AsScoped;
+  FBuilder.Link<IConnection, TConnection>;
 
   CheckBuildError(['IOrderService -> IOrderRepository (scoped service in a singleton)']);
 end;
 
 procedure TContainerValidationTests.Build_ScopedFactoryInSingleton_Raises;
 begin
-  FBuilder.AddSingleton<IReport, TReport>;
-  FBuilder.AddScoped<IConnection>(CreateConnection);
+  FBuilder.Link<IReport, TReport>.AsSingleton;
+  FBuilder.Link<IConnection>(CreateConnection).AsScoped;
 
   CheckBuildError(['IReport -> IConnection (scoped service in a singleton)']);
 end;
 
 procedure TContainerValidationTests.Build_FactoryEndsScopeSearch_IsAccepted;
 begin
-  FBuilder.AddSingleton<IOrderService, TDiamondService>;
-  FBuilder.AddTransient<IOrderRepository, TOrderRepository>;
-  FBuilder.AddTransient<IReport>(CreateReport);
-  FBuilder.AddSingleton<IConnection>(CreateConnection);
+  FBuilder.Link<IOrderService, TDiamondService>.AsSingleton;
+  FBuilder.Link<IOrderRepository, TOrderRepository>;
+  FBuilder.Link<IReport>(CreateReport);
+  FBuilder.Link<IConnection>(CreateConnection).AsSingleton;
 
   CheckBuildError([]);
 end;
 
 procedure TContainerValidationTests.Build_SingletonBeforeCycle_ReportsOnlyTheCycle;
 begin
-  FBuilder.AddSingleton<IOrderRepository, TOrderRepository>;
-  FBuilder.AddTransient<IConnection, TReportingConnection>;
-  FBuilder.AddTransient<IReport, TReport>;
+  FBuilder.Link<IOrderRepository, TOrderRepository>.AsSingleton;
+  FBuilder.Link<IConnection, TReportingConnection>;
+  FBuilder.Link<IReport, TReport>;
 
   CheckBuildError(['IConnection -> IReport -> IConnection (circular)']);
 end;
 
 procedure TContainerValidationTests.Build_ScopedUsingSingleton_IsAccepted;
 begin
-  FBuilder.AddScoped<IReport, TReport>;
-  FBuilder.AddSingleton<IConnection, TConnection>;
+  FBuilder.Link<IReport, TReport>.AsScoped;
+  FBuilder.Link<IConnection, TConnection>.AsSingleton;
 
   CheckBuildError([]);
 end;

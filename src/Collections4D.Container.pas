@@ -65,28 +65,38 @@ type
     property Model: IContainerModel read GetModel;
   end;
 
+  // Sets the lifetime of the service that Link registered; without a call it is transient. The last
+  // call wins. A container that was built before the call does not change.
+  TServiceLink = record
+  private
+    FLink: IServiceLink;
+
+    procedure SetLifetime(const Lifetime: TLifetime);
+    function RequireLink: IServiceLink;
+
+  public
+    procedure AsSingleton;
+    procedure AsScoped;
+    procedure AsTransient;
+  end;
+
   // Registers the services of a container. Obtain it with New; copies share the same registrations.
   // A class must list the interface itself or inherit it from an ancestor class.
   TContainerBuilder = record
   private
     FRegistry: IContainerBuilder;
 
-    procedure AddClass(const InterfaceType: PTypeInfo; const ImplementationClass: TClass; const Lifetime: TLifetime; const Name: string);
-    procedure AddFactory<I: IInterface>(const Factory: TFunc<TResolver, I>; const Lifetime: TLifetime; const Name: string);
-    function AdaptFactory<I: IInterface>(const Factory: TFunc<TResolver, I>): TServiceFactory;
+    function LinkServiceFactory(const InterfaceType: PTypeInfo; const Factory: TServiceFactory; const Name: string): TServiceLink;
+    function AdaptFactory<I: IInterface>(const Factory: TFunc<TResolver, I>): TServiceFactory; overload;
+    function AdaptFactory<I: IInterface>(const Factory: TFunc<I>): TServiceFactory; overload;
     function RequireRegistry(const InterfaceType: PTypeInfo): IContainerBuilder;
 
   public
     class function New: TContainerBuilder; static;
 
-    procedure AddTransient<I: IInterface; C: class>(const Name: string = ''); overload;
-    procedure AddTransient<I: IInterface>(const Factory: TFunc<TResolver, I>; const Name: string = ''); overload;
-
-    procedure AddSingleton<I: IInterface; C: class>(const Name: string = ''); overload;
-    procedure AddSingleton<I: IInterface>(const Factory: TFunc<TResolver, I>; const Name: string = ''); overload;
-
-    procedure AddScoped<I: IInterface; C: class>(const Name: string = ''); overload;
-    procedure AddScoped<I: IInterface>(const Factory: TFunc<TResolver, I>; const Name: string = ''); overload;
+    function Link<I: IInterface; C: class>(const Name: string = ''): TServiceLink; overload;
+    function Link<I: IInterface>(const Factory: TFunc<TResolver, I>; const Name: string = ''): TServiceLink; overload;
+    function Link<I: IInterface>(const Factory: TFunc<I>; const Name: string = ''): TServiceLink; overload;
 
     // Validates the registrations made so far; raises EContainerBuild with one line for every problem.
     function Build: TContainer;
@@ -214,6 +224,38 @@ begin
   end;
 end;
 
+{ TServiceLink }
+
+procedure TServiceLink.AsSingleton;
+begin
+  SetLifetime(TLifetime.Singleton);
+end;
+
+procedure TServiceLink.AsScoped;
+begin
+  SetLifetime(TLifetime.Scoped);
+end;
+
+procedure TServiceLink.AsTransient;
+begin
+  SetLifetime(TLifetime.Transient);
+end;
+
+procedure TServiceLink.SetLifetime(const Lifetime: TLifetime);
+begin
+  RequireLink.SetLifetime(Lifetime);
+end;
+
+function TServiceLink.RequireLink: IServiceLink;
+begin
+  if not Assigned(FLink) then
+  begin
+    raise ERegistration.Create(LinkNotObtainedMessage);
+  end;
+
+  Result := FLink;
+end;
+
 { TContainerBuilder }
 
 class function TContainerBuilder.New: TContainerBuilder;
@@ -221,34 +263,33 @@ begin
   Result.FRegistry := TContainerRegistry.Create;
 end;
 
-procedure TContainerBuilder.AddTransient<I, C>(const Name: string);
+function TContainerBuilder.Link<I, C>(const Name: string): TServiceLink;
 begin
-  AddClass(TypeInfo(I), TClass(C), TLifetime.Transient, Name);
+  const Target = RequireRegistry(TypeInfo(I));
+  Result.FLink := Target.LinkClass(TypeInfo(I), TClass(C), Name);
 end;
 
-procedure TContainerBuilder.AddTransient<I>(const Factory: TFunc<TResolver, I>; const Name: string);
+function TContainerBuilder.Link<I>(const Factory: TFunc<TResolver, I>; const Name: string): TServiceLink;
 begin
-  AddFactory<I>(Factory, TLifetime.Transient, Name);
+  // A nil factory stays nil, so that the registry can refuse it.
+  var ServiceFactory: TServiceFactory := nil;
+  if Assigned(Factory) then
+  begin
+    ServiceFactory := AdaptFactory<I>(Factory);
+  end;
+
+  Result := LinkServiceFactory(TypeInfo(I), ServiceFactory, Name);
 end;
 
-procedure TContainerBuilder.AddSingleton<I, C>(const Name: string);
+function TContainerBuilder.Link<I>(const Factory: TFunc<I>; const Name: string): TServiceLink;
 begin
-  AddClass(TypeInfo(I), TClass(C), TLifetime.Singleton, Name);
-end;
+  var ServiceFactory: TServiceFactory := nil;
+  if Assigned(Factory) then
+  begin
+    ServiceFactory := AdaptFactory<I>(Factory);
+  end;
 
-procedure TContainerBuilder.AddSingleton<I>(const Factory: TFunc<TResolver, I>; const Name: string);
-begin
-  AddFactory<I>(Factory, TLifetime.Singleton, Name);
-end;
-
-procedure TContainerBuilder.AddScoped<I, C>(const Name: string);
-begin
-  AddClass(TypeInfo(I), TClass(C), TLifetime.Scoped, Name);
-end;
-
-procedure TContainerBuilder.AddScoped<I>(const Factory: TFunc<TResolver, I>; const Name: string);
-begin
-  AddFactory<I>(Factory, TLifetime.Scoped, Name);
+  Result := LinkServiceFactory(TypeInfo(I), ServiceFactory, Name);
 end;
 
 function TContainerBuilder.Build: TContainer;
@@ -263,24 +304,10 @@ begin
   Result.FContainer := TContainerResolution.CreateContainer(Model);
 end;
 
-procedure TContainerBuilder.AddClass(const InterfaceType: PTypeInfo; const ImplementationClass: TClass; const Lifetime: TLifetime; const Name: string);
+function TContainerBuilder.LinkServiceFactory(const InterfaceType: PTypeInfo; const Factory: TServiceFactory; const Name: string): TServiceLink;
 begin
   const Target = RequireRegistry(InterfaceType);
-  Target.AddClass(InterfaceType, ImplementationClass, Lifetime, Name);
-end;
-
-procedure TContainerBuilder.AddFactory<I>(const Factory: TFunc<TResolver, I>; const Lifetime: TLifetime; const Name: string);
-begin
-  const Target = RequireRegistry(TypeInfo(I));
-
-  // A nil factory stays nil, so that the registry can refuse it.
-  var ServiceFactory: TServiceFactory := nil;
-  if Assigned(Factory) then
-  begin
-    ServiceFactory := AdaptFactory<I>(Factory);
-  end;
-
-  Target.AddFactory(TypeInfo(I), ServiceFactory, Lifetime, Name);
+  Result.FLink := Target.LinkFactory(InterfaceType, Factory, Name);
 end;
 
 function TContainerBuilder.AdaptFactory<I>(const Factory: TFunc<TResolver, I>): TServiceFactory;
@@ -290,6 +317,15 @@ begin
     begin
       const FactoryResolver = TResolver.Create(Resolver);
       Result := Factory(FactoryResolver);
+    end;
+end;
+
+function TContainerBuilder.AdaptFactory<I>(const Factory: TFunc<I>): TServiceFactory;
+begin
+  Result :=
+    function(const Resolver: IResolver): IInterface
+    begin
+      Result := Factory();
     end;
 end;
 

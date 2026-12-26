@@ -23,7 +23,7 @@ type
     // Separate methods, so that no temporary reference of the test keeps an instance alive.
     procedure BuildWithScopedLeaves;
     procedure BuildWithSingletonLeaves;
-    procedure AddNamedLeaf(const Name: string; const IsScoped: Boolean);
+    procedure LinkNamedLeaf(const Name: string; const IsScoped: Boolean);
     procedure ResolveLeavesInScope;
     procedure ResolveLeavesInContainer;
 
@@ -98,7 +98,7 @@ end;
 
 procedure TContainerScopeTests.Scope_SameScope_SharesInstance;
 begin
-  FBuilder.AddScoped<ILeaf, TLeaf>;
+  FBuilder.Link<ILeaf, TLeaf>.AsScoped;
   FContainer := FBuilder.Build;
   FScope := FContainer.CreateScope;
 
@@ -110,7 +110,7 @@ end;
 
 procedure TContainerScopeTests.Scope_OtherScope_OtherInstance;
 begin
-  FBuilder.AddScoped<ILeaf, TLeaf>;
+  FBuilder.Link<ILeaf, TLeaf>.AsScoped;
   FContainer := FBuilder.Build;
   const FirstScope = FContainer.CreateScope;
   const SecondScope = FContainer.CreateScope;
@@ -123,7 +123,7 @@ end;
 
 procedure TContainerScopeTests.Scope_Singleton_SameAsFromContainer;
 begin
-  FBuilder.AddSingleton<ILeaf, TLeaf>;
+  FBuilder.Link<ILeaf, TLeaf>.AsSingleton;
   FContainer := FBuilder.Build;
   FScope := FContainer.CreateScope;
 
@@ -135,8 +135,8 @@ end;
 
 procedure TContainerScopeTests.Scope_ScopedUsingSingleton_IsCreated;
 begin
-  FBuilder.AddSingleton<ILeaf, TLeaf>;
-  FBuilder.AddScoped<IBranch, TBranch>;
+  FBuilder.Link<ILeaf, TLeaf>.AsSingleton;
+  FBuilder.Link<IBranch, TBranch>.AsScoped;
   FContainer := FBuilder.Build;
   FScope := FContainer.CreateScope;
 
@@ -147,8 +147,8 @@ end;
 
 procedure TContainerScopeTests.Scope_Transient_GetsScopedDependency;
 begin
-  FBuilder.AddScoped<ILeaf, TLeaf>;
-  FBuilder.AddTransient<IBranch, TBranch>;
+  FBuilder.Link<ILeaf, TLeaf>.AsScoped;
+  FBuilder.Link<IBranch, TBranch>;
   FContainer := FBuilder.Build;
   FScope := FContainer.CreateScope;
 
@@ -194,8 +194,8 @@ end;
 
 procedure TContainerScopeTests.Resolve_ScopedOutsideScope_RaisesResolve;
 begin
-  FBuilder.AddScoped<IConnection, TConnection>;
-  FBuilder.AddTransient<IReport>(CreateReportFromConnection);
+  FBuilder.Link<IConnection, TConnection>.AsScoped;
+  FBuilder.Link<IReport>(CreateReportFromConnection);
   FContainer := FBuilder.Build;
 
   const DirectError = CaptureResolveError(
@@ -217,8 +217,8 @@ procedure TContainerScopeTests.Resolve_SingletonFactoryNeedsScoped_Raises;
 const
   Expected = 'IReport -> IConnection (scoped service in a singleton)';
 begin
-  FBuilder.AddScoped<IConnection, TConnection>;
-  FBuilder.AddSingleton<IReport>(CreateReportFromConnection);
+  FBuilder.Link<IConnection, TConnection>.AsScoped;
+  FBuilder.Link<IReport>(CreateReportFromConnection).AsSingleton;
   FContainer := FBuilder.Build;
   FScope := FContainer.CreateScope;
 
@@ -271,7 +271,7 @@ end;
 
 procedure TContainerScopeTests.Scope_ScopedManyThreads_CreatedOnce;
 begin
-  FBuilder.AddScoped<ILeaf, TSlowLeaf>;
+  FBuilder.Link<ILeaf, TSlowLeaf>.AsScoped;
   FContainer := FBuilder.Build;
   FScope := FContainer.CreateScope;
   const Scope = FScope;
@@ -293,8 +293,8 @@ end;
 
 procedure TContainerScopeTests.Scope_TwoScopesManyThreads_ShareOneSingleton;
 begin
-  FBuilder.AddSingleton<ILeaf, TSlowLeaf>;
-  FBuilder.AddScoped<IBranch, TBranch>;
+  FBuilder.Link<ILeaf, TSlowLeaf>.AsSingleton;
+  FBuilder.Link<IBranch, TBranch>.AsScoped;
   FContainer := FBuilder.Build;
   const Scopes: TArray<TContainerScope> = [FContainer.CreateScope, FContainer.CreateScope];
   var Branches: TArray<IBranch>;
@@ -336,22 +336,22 @@ end;
 
 procedure TContainerScopeTests.BuildWithScopedLeaves;
 begin
-  AddNamedLeaf(FirstName, True);
-  AddNamedLeaf(SecondName, True);
-  AddNamedLeaf(ThirdName, True);
+  LinkNamedLeaf(FirstName, True);
+  LinkNamedLeaf(SecondName, True);
+  LinkNamedLeaf(ThirdName, True);
   FContainer := FBuilder.Build;
   FScope := FContainer.CreateScope;
 end;
 
 procedure TContainerScopeTests.BuildWithSingletonLeaves;
 begin
-  AddNamedLeaf(FirstName, False);
-  AddNamedLeaf(SecondName, False);
-  AddNamedLeaf(ThirdName, False);
+  LinkNamedLeaf(FirstName, False);
+  LinkNamedLeaf(SecondName, False);
+  LinkNamedLeaf(ThirdName, False);
   FContainer := FBuilder.Build;
 end;
 
-procedure TContainerScopeTests.AddNamedLeaf(const Name: string; const IsScoped: Boolean);
+procedure TContainerScopeTests.LinkNamedLeaf(const Name: string; const IsScoped: Boolean);
 begin
   const LeafName = Name;
   const Factory: TFunc<TResolver, ILeaf> =
@@ -362,11 +362,11 @@ begin
 
   if IsScoped then
   begin
-    FBuilder.AddScoped<ILeaf>(Factory, Name);
+    FBuilder.Link<ILeaf>(Factory, Name).AsScoped;
   end
   else
   begin
-    FBuilder.AddSingleton<ILeaf>(Factory, Name);
+    FBuilder.Link<ILeaf>(Factory, Name).AsSingleton;
   end;
 end;
 

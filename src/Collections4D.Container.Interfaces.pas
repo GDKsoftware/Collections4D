@@ -8,6 +8,7 @@ uses
 
 type
   IContainerBuilder = interface;
+  IServiceLink      = interface;
   IContainer        = interface;
   IContainerScope   = interface;
   IResolver         = interface;
@@ -26,11 +27,19 @@ type
   // A service is identified by its interface, that is GUID and type name, together with the case-sensitive name.
   IContainerBuilder = interface
     ['{5B20E9C3-1D74-4A6F-BE58-0C9F3A27D841}']
-    procedure AddClass(const InterfaceType: PTypeInfo; const ImplementationClass: TClass; const Lifetime: TLifetime; const Name: string);
-    procedure AddFactory(const InterfaceType: PTypeInfo; const Factory: TServiceFactory; const Lifetime: TLifetime; const Name: string);
+    // A new registration is transient; the result changes its lifetime.
+    function LinkClass(const InterfaceType: PTypeInfo; const ImplementationClass: TClass; const Name: string): IServiceLink;
+    function LinkFactory(const InterfaceType: PTypeInfo; const Factory: TServiceFactory; const Name: string): IServiceLink;
 
     // A copy in order of registration.
     function GetRegistrations: TArray<IRegistration>;
+  end;
+
+  // The link between an interface and what delivers it, as one registration of a builder.
+  IServiceLink = interface
+    ['{6D2F8A41-B93C-4E57-A1D8-3C7E05B4F962}']
+    // Replaces the registration; a container that was built before does not change.
+    procedure SetLifetime(const Lifetime: TLifetime);
   end;
 
   // The services of one container. Safe to share between threads.

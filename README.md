@@ -163,7 +163,7 @@ end.
 
 ## Container
 
-Register services on a `TContainerBuilder`, call `Build` once and resolve from the `TContainer`.
+`Link` registers on a `TContainerBuilder` what delivers an interface: a class or a factory. Call `Build` once and resolve from the `TContainer`.
 
 ```delphi
 program ContainerExample;
@@ -249,17 +249,26 @@ end;
 
 begin
   var Builder := TContainerBuilder.New;
-  Builder.AddSingleton<IMessageWriter, TConsoleWriter>;
-  Builder.AddTransient<IGreeter, TGreeter>;
+  Builder.Link<IMessageWriter, TConsoleWriter>.AsSingleton;
+  Builder.Link<IGreeter, TGreeter>;
 
   // A string cannot be injected, so a factory creates this one, under a name.
-  Builder.AddTransient<IGreeter>(
+  Builder.Link<IGreeter>(
     function(Resolver: TResolver): IGreeter
     begin
       const Writer = Resolver.Resolve<IMessageWriter>;
       Result := TCustomGreeter.Create(Writer, 'Good day');
     end,
     'formal');
+
+  // A factory that needs no other services can leave out the resolver.
+  Builder.Link<IGreeter>(
+    function: IGreeter
+    begin
+      const Writer: IMessageWriter = TConsoleWriter.Create;
+      Result := TCustomGreeter.Create(Writer, 'Hi');
+    end,
+    'casual').AsSingleton;
 
   const Container = Builder.Build;
 
@@ -268,6 +277,9 @@ begin
 
   const FormalGreeter = Container.Resolve<IGreeter>('formal');
   FormalGreeter.Greet('Bob');
+
+  const CasualGreeter = Container.Resolve<IGreeter>('casual');
+  CasualGreeter.Greet('Carol');
 end.
 ```
 
@@ -401,9 +413,9 @@ end;
 
 begin
   var Builder := TContainerBuilder.New;
-  Builder.AddScoped<IRequestContext, TRequestContext>;
-  Builder.AddTransient<IAuditLog, TAuditLog>;
-  Builder.AddTransient<IOrderHandler, TOrderHandler>;
+  Builder.Link<IRequestContext, TRequestContext>.AsScoped;
+  Builder.Link<IAuditLog, TAuditLog>;
+  Builder.Link<IOrderHandler, TOrderHandler>;
 
   const Container = Builder.Build;
 
@@ -416,6 +428,10 @@ end.
 
 ### Registration
 
+- `Link` takes a class, a factory that receives a `TResolver` or a factory without parameters, each with an optional name.
+- `AsSingleton`, `AsScoped` and `AsTransient` set the lifetime. A link without any of them is transient: it gives a new object each time.
+- The last lifetime that is set wins. A container that was already built does not change; a later `Build` uses the new lifetime.
+- `Link` checks the registration at once and raises `ERegistration` when it refuses it.
 - A service is identified by its interface (GUID and type name) and an optional case-sensitive name. The interface needs a GUID.
 - A class must list the interface itself or inherit it from an ancestor class. Listing only a descendant of the interface is not enough.
 - Instantiations of a generic interface are separate services. A class that implements two instantiations of one generic interface is refused.

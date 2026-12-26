@@ -19,6 +19,8 @@ type
     // Empty when the action raises nothing; other exception classes pass through.
     function CaptureRegistrationError(const Action: TProc): string;
     function CreateGreeter(Resolver: TResolver): IGreeter;
+    function CreateSimpleGreeter: IGreeter;
+    procedure SetLifetime(const Link: TServiceLink; const Lifetime: TLifetime);
     procedure CheckRegistration(const Registration: IRegistration; const Lifetime: TLifetime; const Name: string);
 
   public
@@ -28,53 +30,74 @@ type
     procedure TearDown;
 
     [Test]
-    procedure Add_SameInterfaceAndName_RaisesRegistration;
+    procedure Link_SameInterfaceAndName_RaisesRegistration;
     [Test]
-    procedure Add_SameInterfaceOtherName_IsAccepted;
+    procedure Link_SameInterfaceOtherName_IsAccepted;
     [Test]
-    procedure Add_NameInOtherCase_IsAccepted;
+    procedure Link_NameInOtherCase_IsAccepted;
     [Test]
-    procedure Add_InterfaceWithoutGuid_RaisesRegistration;
+    procedure Link_InterfaceWithoutGuid_RaisesRegistration;
     [Test]
-    procedure Add_ClassWithoutInterface_RaisesRegistration;
+    procedure Link_ClassWithoutInterface_RaisesRegistration;
     [Test]
-    procedure Add_ClassWithDescendantInterfaceOnly_RaisesRegistration;
+    procedure Link_ClassWithDescendantInterfaceOnly_RaisesRegistration;
     [Test]
-    procedure Add_ClassInheritingInterface_IsAccepted;
+    procedure Link_ClassInheritingInterface_IsAccepted;
     [Test]
-    procedure Add_TwoInstantiations_AreSeparateServices;
+    procedure Link_TwoInstantiations_AreSeparateServices;
     [Test]
-    procedure Add_SameInstantiationAndName_RaisesRegistration;
+    procedure Link_SameInstantiationAndName_RaisesRegistration;
     [Test]
-    procedure Add_CopiedGuid_RaisesRegistration;
+    procedure Link_CopiedGuid_RaisesRegistration;
     [Test]
-    procedure Add_ClassOfOtherInstantiation_RaisesRegistration;
+    procedure Link_ClassOfOtherInstantiation_RaisesRegistration;
     [Test]
-    procedure Add_ClassWithCopiedGuidOnly_RaisesRegistration;
+    procedure Link_ClassWithCopiedGuidOnly_RaisesRegistration;
     [Test]
     [TestCase('Listed together', 'False')]
     [TestCase('Added by a descendant', 'True')]
-    procedure Add_ClassWithTwoInstantiations_RaisesRegistration(const IsExtended: Boolean);
+    procedure Link_ClassWithTwoInstantiations_RaisesRegistration(const IsExtended: Boolean);
     [Test]
     [TestCase('From an ancestor', 'False')]
     [TestCase('Listed again', 'True')]
-    procedure Add_InheritedInstantiation_IsAccepted(const IsRelisted: Boolean);
+    procedure Link_InheritedInstantiation_IsAccepted(const IsRelisted: Boolean);
     [Test]
-    procedure Add_NilFactory_RaisesRegistration;
+    procedure Link_NilFactory_RaisesRegistration;
     [Test]
-    procedure Add_UninitializedBuilder_RaisesRegistration;
+    procedure Link_UninitializedBuilder_RaisesRegistration;
     [Test]
-    procedure Add_Class_KeepsDetails;
+    procedure Link_Class_KeepsDetails;
     [Test]
-    procedure Add_Factory_KeepsDetails;
+    procedure Link_Factory_KeepsDetails;
     [Test]
     procedure Factory_Invoked_ReturnsCountedReference;
     [Test]
-    procedure GetRegistrations_LaterAdd_LeavesResultUnchanged;
+    procedure GetRegistrations_LaterLink_LeavesResultUnchanged;
     [Test]
-    procedure Add_ManyThreads_KeepsEveryRegistration;
+    procedure Link_WithoutLifetime_IsTransient;
     [Test]
-    procedure Add_SameNamesFromManyThreads_AcceptsEachOnce;
+    [TestCase('Singleton then transient', 'Singleton,Transient')]
+    [TestCase('Singleton then scoped', 'Singleton,Scoped')]
+    [TestCase('Scoped then singleton', 'Scoped,Singleton')]
+    [TestCase('Transient then singleton', 'Transient,Singleton')]
+    procedure Link_LifetimeSetTwice_LastCallWins(const First: TLifetime; const Last: TLifetime);
+    [Test]
+    procedure Link_LifetimeSet_KeepsOrderOfRegistrations;
+    [Test]
+    procedure Link_LifetimeSet_LeavesEarlierRegistrationUnchanged;
+    [Test]
+    procedure Link_SimpleFactory_KeepsDetails;
+    [Test]
+    procedure Link_NilSimpleFactory_RaisesRegistration;
+    [Test]
+    [TestCase('Singleton', 'Singleton')]
+    [TestCase('Scoped', 'Scoped')]
+    [TestCase('Transient', 'Transient')]
+    procedure ServiceLink_Uninitialized_RaisesRegistration(const Lifetime: TLifetime);
+    [Test]
+    procedure Link_ManyThreads_KeepsEveryRegistration;
+    [Test]
+    procedure Link_SameNamesFromManyThreads_AcceptsEachOnce;
   end;
 
 implementation
@@ -106,108 +129,108 @@ begin
   FBuilder := Default(TContainerBuilder);
 end;
 
-procedure TContainerRegistrationTests.Add_SameInterfaceAndName_RaisesRegistration;
+procedure TContainerRegistrationTests.Link_SameInterfaceAndName_RaisesRegistration;
 begin
-  FBuilder.AddTransient<IGreeter, TGreeter>(PoliteName);
+  FBuilder.Link<IGreeter, TGreeter>(PoliteName);
 
   const ErrorMessage = CaptureRegistrationError(
     procedure
     begin
-      FBuilder.AddSingleton<IGreeter>(CreateGreeter, PoliteName);
+      FBuilder.Link<IGreeter>(CreateGreeter, PoliteName).AsSingleton;
     end);
 
   Assert.Contains(ErrorMessage, GreeterTypeName);
   Assert.Contains(ErrorMessage, PoliteName);
 end;
 
-procedure TContainerRegistrationTests.Add_SameInterfaceOtherName_IsAccepted;
+procedure TContainerRegistrationTests.Link_SameInterfaceOtherName_IsAccepted;
 begin
-  FBuilder.AddTransient<IGreeter, TGreeter>;
-  FBuilder.AddTransient<IGreeter, TGreeter>('other');
+  FBuilder.Link<IGreeter, TGreeter>;
+  FBuilder.Link<IGreeter, TGreeter>('other');
 
   Assert.AreEqual<NativeInt>(2, Length(FBuilder.Registry.GetRegistrations));
 end;
 
-procedure TContainerRegistrationTests.Add_NameInOtherCase_IsAccepted;
+procedure TContainerRegistrationTests.Link_NameInOtherCase_IsAccepted;
 begin
-  FBuilder.AddTransient<IGreeter, TGreeter>('csv');
-  FBuilder.AddTransient<IGreeter, TGreeter>('CSV');
+  FBuilder.Link<IGreeter, TGreeter>('csv');
+  FBuilder.Link<IGreeter, TGreeter>('CSV');
 
   Assert.AreEqual<NativeInt>(2, Length(FBuilder.Registry.GetRegistrations));
 end;
 
-procedure TContainerRegistrationTests.Add_InterfaceWithoutGuid_RaisesRegistration;
+procedure TContainerRegistrationTests.Link_InterfaceWithoutGuid_RaisesRegistration;
 begin
   const ErrorMessage = CaptureRegistrationError(
     procedure
     begin
-      FBuilder.AddTransient<IWithoutGuid, TWithoutGuid>;
+      FBuilder.Link<IWithoutGuid, TWithoutGuid>;
     end);
 
   Assert.Contains(ErrorMessage, 'IWithoutGuid');
 end;
 
-procedure TContainerRegistrationTests.Add_ClassWithoutInterface_RaisesRegistration;
+procedure TContainerRegistrationTests.Link_ClassWithoutInterface_RaisesRegistration;
 begin
   const ErrorMessage = CaptureRegistrationError(
     procedure
     begin
-      FBuilder.AddSingleton<IGreeter, TWithoutInterface>;
+      FBuilder.Link<IGreeter, TWithoutInterface>.AsSingleton;
     end);
 
   Assert.Contains(ErrorMessage, GreeterTypeName);
   Assert.Contains(ErrorMessage, 'TWithoutInterface');
 end;
 
-procedure TContainerRegistrationTests.Add_ClassWithDescendantInterfaceOnly_RaisesRegistration;
+procedure TContainerRegistrationTests.Link_ClassWithDescendantInterfaceOnly_RaisesRegistration;
 begin
   const ErrorMessage = CaptureRegistrationError(
     procedure
     begin
-      FBuilder.AddScoped<IGreeter, TPoliteOnlyGreeter>;
+      FBuilder.Link<IGreeter, TPoliteOnlyGreeter>.AsScoped;
     end);
 
   Assert.Contains(ErrorMessage, GreeterTypeName);
   Assert.Contains(ErrorMessage, 'TPoliteOnlyGreeter');
 end;
 
-procedure TContainerRegistrationTests.Add_ClassInheritingInterface_IsAccepted;
+procedure TContainerRegistrationTests.Link_ClassInheritingInterface_IsAccepted;
 begin
-  FBuilder.AddTransient<IGreeter, TInheritedGreeter>;
+  FBuilder.Link<IGreeter, TInheritedGreeter>;
 
   Assert.AreEqual<NativeInt>(1, Length(FBuilder.Registry.GetRegistrations));
 end;
 
-procedure TContainerRegistrationTests.Add_TwoInstantiations_AreSeparateServices;
+procedure TContainerRegistrationTests.Link_TwoInstantiations_AreSeparateServices;
 begin
-  FBuilder.AddTransient<IStore<TCustomer>, TCustomerStore>;
-  FBuilder.AddTransient<IStore<TInvoice>, TInvoiceStore>;
+  FBuilder.Link<IStore<TCustomer>, TCustomerStore>;
+  FBuilder.Link<IStore<TInvoice>, TInvoiceStore>;
 
   Assert.AreEqual<NativeInt>(2, Length(FBuilder.Registry.GetRegistrations));
 end;
 
-procedure TContainerRegistrationTests.Add_SameInstantiationAndName_RaisesRegistration;
+procedure TContainerRegistrationTests.Link_SameInstantiationAndName_RaisesRegistration;
 begin
-  FBuilder.AddTransient<IStore<TInvoice>, TInvoiceStore>(PoliteName);
+  FBuilder.Link<IStore<TInvoice>, TInvoiceStore>(PoliteName);
 
   const ErrorMessage = CaptureRegistrationError(
     procedure
     begin
-      FBuilder.AddSingleton<IStore<TInvoice>, TInheritedInvoiceStore>(PoliteName);
+      FBuilder.Link<IStore<TInvoice>, TInheritedInvoiceStore>(PoliteName).AsSingleton;
     end);
 
   Assert.Contains(ErrorMessage, 'already registered');
   Assert.Contains(ErrorMessage, InvoiceArgument);
 end;
 
-procedure TContainerRegistrationTests.Add_CopiedGuid_RaisesRegistration;
+procedure TContainerRegistrationTests.Link_CopiedGuid_RaisesRegistration;
 begin
-  FBuilder.AddTransient<IGreeter, TGreeter>;
+  FBuilder.Link<IGreeter, TGreeter>;
 
   const ErrorMessage = CaptureRegistrationError(
     procedure
     begin
-      FBuilder.AddTransient<ICopiedGreeter, TCopiedGreeter>(PoliteName);
+      FBuilder.Link<ICopiedGreeter, TCopiedGreeter>(PoliteName);
     end);
 
   Assert.Contains(ErrorMessage, GreeterTypeName);
@@ -215,41 +238,41 @@ begin
   Assert.AreEqual<NativeInt>(1, Length(FBuilder.Registry.GetRegistrations));
 end;
 
-procedure TContainerRegistrationTests.Add_ClassOfOtherInstantiation_RaisesRegistration;
+procedure TContainerRegistrationTests.Link_ClassOfOtherInstantiation_RaisesRegistration;
 begin
   const ErrorMessage = CaptureRegistrationError(
     procedure
     begin
-      FBuilder.AddTransient<IStore<TCustomer>, TInvoiceStore>;
+      FBuilder.Link<IStore<TCustomer>, TInvoiceStore>;
     end);
 
   Assert.Contains(ErrorMessage, NotImplementedHint);
   Assert.Contains(ErrorMessage, CustomerArgument);
 end;
 
-procedure TContainerRegistrationTests.Add_ClassWithCopiedGuidOnly_RaisesRegistration;
+procedure TContainerRegistrationTests.Link_ClassWithCopiedGuidOnly_RaisesRegistration;
 begin
   const ErrorMessage = CaptureRegistrationError(
     procedure
     begin
-      FBuilder.AddTransient<IGreeter, TCopiedGreeter>;
+      FBuilder.Link<IGreeter, TCopiedGreeter>;
     end);
 
   Assert.Contains(ErrorMessage, NotImplementedHint);
 end;
 
-procedure TContainerRegistrationTests.Add_ClassWithTwoInstantiations_RaisesRegistration(const IsExtended: Boolean);
+procedure TContainerRegistrationTests.Link_ClassWithTwoInstantiations_RaisesRegistration(const IsExtended: Boolean);
 begin
   const ErrorMessage = CaptureRegistrationError(
     procedure
     begin
       if IsExtended then
       begin
-        FBuilder.AddTransient<IStore<TInvoice>, TExtendedInvoiceStore>;
+        FBuilder.Link<IStore<TInvoice>, TExtendedInvoiceStore>;
       end
       else
       begin
-        FBuilder.AddTransient<IStore<TInvoice>, TDoubleStore>;
+        FBuilder.Link<IStore<TInvoice>, TDoubleStore>;
       end;
     end);
 
@@ -258,57 +281,57 @@ begin
   Assert.Contains(ErrorMessage, InvoiceArgument);
 end;
 
-procedure TContainerRegistrationTests.Add_InheritedInstantiation_IsAccepted(const IsRelisted: Boolean);
+procedure TContainerRegistrationTests.Link_InheritedInstantiation_IsAccepted(const IsRelisted: Boolean);
 begin
   if IsRelisted then
   begin
-    FBuilder.AddTransient<IStore<TInvoice>, TRelistingInvoiceStore>;
+    FBuilder.Link<IStore<TInvoice>, TRelistingInvoiceStore>;
   end
   else
   begin
-    FBuilder.AddTransient<IStore<TInvoice>, TInheritedInvoiceStore>;
+    FBuilder.Link<IStore<TInvoice>, TInheritedInvoiceStore>;
   end;
 
   Assert.AreEqual<NativeInt>(1, Length(FBuilder.Registry.GetRegistrations));
 end;
 
-procedure TContainerRegistrationTests.Add_NilFactory_RaisesRegistration;
+procedure TContainerRegistrationTests.Link_NilFactory_RaisesRegistration;
 begin
   const ErrorMessage = CaptureRegistrationError(
     procedure
     begin
       var Factory: TFunc<TResolver, IGreeter> := nil;
-      FBuilder.AddTransient<IGreeter>(Factory);
+      FBuilder.Link<IGreeter>(Factory);
     end);
 
   Assert.Contains(ErrorMessage, GreeterTypeName);
   Assert.AreEqual<NativeInt>(0, Length(FBuilder.Registry.GetRegistrations));
 end;
 
-procedure TContainerRegistrationTests.Add_UninitializedBuilder_RaisesRegistration;
+procedure TContainerRegistrationTests.Link_UninitializedBuilder_RaisesRegistration;
 begin
   const ClassError = CaptureRegistrationError(
     procedure
     begin
       const Builder = Default(TContainerBuilder);
-      Builder.AddTransient<IGreeter, TGreeter>;
+      Builder.Link<IGreeter, TGreeter>;
     end);
   const FactoryError = CaptureRegistrationError(
     procedure
     begin
       const Builder = Default(TContainerBuilder);
-      Builder.AddScoped<IGreeter>(CreateGreeter);
+      Builder.Link<IGreeter>(CreateGreeter).AsScoped;
     end);
 
   Assert.Contains(ClassError, GreeterTypeName);
   Assert.Contains(FactoryError, GreeterTypeName);
 end;
 
-procedure TContainerRegistrationTests.Add_Class_KeepsDetails;
+procedure TContainerRegistrationTests.Link_Class_KeepsDetails;
 begin
-  FBuilder.AddTransient<IGreeter, TGreeter>(TransientName);
-  FBuilder.AddSingleton<IGreeter, TGreeter>(SingletonName);
-  FBuilder.AddScoped<IGreeter, TGreeter>(ScopedName);
+  FBuilder.Link<IGreeter, TGreeter>(TransientName);
+  FBuilder.Link<IGreeter, TGreeter>(SingletonName).AsSingleton;
+  FBuilder.Link<IGreeter, TGreeter>(ScopedName).AsScoped;
 
   const Registrations = FBuilder.Registry.GetRegistrations;
 
@@ -323,11 +346,11 @@ begin
   end;
 end;
 
-procedure TContainerRegistrationTests.Add_Factory_KeepsDetails;
+procedure TContainerRegistrationTests.Link_Factory_KeepsDetails;
 begin
-  FBuilder.AddTransient<IGreeter>(CreateGreeter, TransientName);
-  FBuilder.AddSingleton<IGreeter>(CreateGreeter, SingletonName);
-  FBuilder.AddScoped<IGreeter>(CreateGreeter, ScopedName);
+  FBuilder.Link<IGreeter>(CreateGreeter, TransientName);
+  FBuilder.Link<IGreeter>(CreateGreeter, SingletonName).AsSingleton;
+  FBuilder.Link<IGreeter>(CreateGreeter, ScopedName).AsScoped;
 
   const Registrations = FBuilder.Registry.GetRegistrations;
 
@@ -344,7 +367,7 @@ end;
 
 procedure TContainerRegistrationTests.Factory_Invoked_ReturnsCountedReference;
 begin
-  FBuilder.AddTransient<IGreeter>(
+  FBuilder.Link<IGreeter>(
     function(Resolver: TResolver): IGreeter
     begin
       Result := TGreeter.Create;
@@ -365,17 +388,118 @@ begin
   Assert.AreEqual(DestroyedBefore + 1, TGreeter.DestroyedCount);
 end;
 
-procedure TContainerRegistrationTests.GetRegistrations_LaterAdd_LeavesResultUnchanged;
+procedure TContainerRegistrationTests.GetRegistrations_LaterLink_LeavesResultUnchanged;
 begin
-  FBuilder.AddTransient<IGreeter, TGreeter>;
+  FBuilder.Link<IGreeter, TGreeter>;
   const Registrations = FBuilder.Registry.GetRegistrations;
 
-  FBuilder.AddTransient<IGreeter, TGreeter>('later');
+  FBuilder.Link<IGreeter, TGreeter>('later');
 
   Assert.AreEqual<NativeInt>(1, Length(Registrations));
 end;
 
-procedure TContainerRegistrationTests.Add_ManyThreads_KeepsEveryRegistration;
+procedure TContainerRegistrationTests.Link_WithoutLifetime_IsTransient;
+begin
+  FBuilder.Link<IGreeter, TGreeter>(TransientName);
+
+  const Registrations = FBuilder.Registry.GetRegistrations;
+
+  CheckRegistration(Registrations[0], TLifetime.Transient, TransientName);
+end;
+
+procedure TContainerRegistrationTests.Link_LifetimeSetTwice_LastCallWins(const First: TLifetime; const Last: TLifetime);
+begin
+  const Link = FBuilder.Link<IGreeter, TGreeter>(PoliteName);
+
+  SetLifetime(Link, First);
+  SetLifetime(Link, Last);
+
+  const Registrations = FBuilder.Registry.GetRegistrations;
+  Assert.AreEqual<NativeInt>(1, Length(Registrations));
+  CheckRegistration(Registrations[0], Last, PoliteName);
+end;
+
+procedure TContainerRegistrationTests.Link_LifetimeSet_KeepsOrderOfRegistrations;
+begin
+  FBuilder.Link<IGreeter, TGreeter>(TransientName);
+  const Link = FBuilder.Link<IGreeter>(CreateGreeter, SingletonName);
+  FBuilder.Link<IGreeter, TGreeter>(ScopedName).AsScoped;
+
+  Link.AsSingleton;
+
+  const Registrations = FBuilder.Registry.GetRegistrations;
+  Assert.AreEqual<NativeInt>(3, Length(Registrations));
+  CheckRegistration(Registrations[0], TLifetime.Transient, TransientName);
+  CheckRegistration(Registrations[1], TLifetime.Singleton, SingletonName);
+  CheckRegistration(Registrations[2], TLifetime.Scoped, ScopedName);
+  Assert.IsTrue(Assigned(Registrations[1].Factory));
+  Assert.IsNull(Registrations[1].ImplementationClass);
+end;
+
+procedure TContainerRegistrationTests.Link_LifetimeSet_LeavesEarlierRegistrationUnchanged;
+begin
+  const Link = FBuilder.Link<IGreeter, TGreeter>;
+  const Registrations = FBuilder.Registry.GetRegistrations;
+
+  Link.AsSingleton;
+
+  Assert.AreEqual<TLifetime>(TLifetime.Transient, Registrations[0].Lifetime);
+end;
+
+procedure TContainerRegistrationTests.Link_SimpleFactory_KeepsDetails;
+begin
+  FBuilder.Link<IGreeter>(CreateSimpleGreeter, TransientName);
+  FBuilder.Link<IGreeter>(
+    function: IGreeter
+    begin
+      Result := TGreeter.Create;
+    end,
+    SingletonName).AsSingleton;
+
+  const Registrations = FBuilder.Registry.GetRegistrations;
+
+  Assert.AreEqual<NativeInt>(2, Length(Registrations));
+  CheckRegistration(Registrations[0], TLifetime.Transient, TransientName);
+  CheckRegistration(Registrations[1], TLifetime.Singleton, SingletonName);
+  for var Registration in Registrations do
+  begin
+    Assert.IsNull(Registration.ImplementationClass);
+    Assert.IsTrue(Assigned(Registration.Factory));
+  end;
+end;
+
+procedure TContainerRegistrationTests.Link_NilSimpleFactory_RaisesRegistration;
+begin
+  const ResolvingError = CaptureRegistrationError(
+    procedure
+    begin
+      var Factory: TFunc<TResolver, IGreeter> := nil;
+      FBuilder.Link<IGreeter>(Factory);
+    end);
+  const SimpleError = CaptureRegistrationError(
+    procedure
+    begin
+      var Factory: TFunc<IGreeter> := nil;
+      FBuilder.Link<IGreeter>(Factory);
+    end);
+
+  Assert.Contains(SimpleError, GreeterTypeName);
+  Assert.AreEqual(ResolvingError, SimpleError);
+  Assert.AreEqual<NativeInt>(0, Length(FBuilder.Registry.GetRegistrations));
+end;
+
+procedure TContainerRegistrationTests.ServiceLink_Uninitialized_RaisesRegistration(const Lifetime: TLifetime);
+begin
+  const ErrorMessage = CaptureRegistrationError(
+    procedure
+    begin
+      SetLifetime(Default(TServiceLink), Lifetime);
+    end);
+
+  Assert.Contains(ErrorMessage, 'TContainerBuilder.Link');
+end;
+
+procedure TContainerRegistrationTests.Link_ManyThreads_KeepsEveryRegistration;
 const
   ThreadCount = 8;
   NamesPerThread = 100;
@@ -388,14 +512,19 @@ begin
       for var Number := 0 to NamesPerThread - 1 do
       begin
         const Name = Format('%d-%d', [ThreadIndex, Number]);
-        Builder.AddTransient<IGreeter, TGreeter>(Name);
+        Builder.Link<IGreeter, TGreeter>(Name).AsSingleton;
       end;
     end);
 
-  Assert.AreEqual<NativeInt>(ThreadCount * NamesPerThread, Length(Builder.Registry.GetRegistrations));
+  const Registrations = Builder.Registry.GetRegistrations;
+  Assert.AreEqual<NativeInt>(ThreadCount * NamesPerThread, Length(Registrations));
+  for var Registration in Registrations do
+  begin
+    Assert.AreEqual<TLifetime>(TLifetime.Singleton, Registration.Lifetime);
+  end;
 end;
 
-procedure TContainerRegistrationTests.Add_SameNamesFromManyThreads_AcceptsEachOnce;
+procedure TContainerRegistrationTests.Link_SameNamesFromManyThreads_AcceptsEachOnce;
 const
   ThreadCount = 8;
   NameCount = 100;
@@ -409,7 +538,7 @@ begin
       for var Number := 0 to NameCount - 1 do
       begin
         try
-          Builder.AddTransient<IGreeter, TGreeter>(Number.ToString);
+          Builder.Link<IGreeter, TGreeter>(Number.ToString);
         except
           on ERegistration do
           begin
@@ -439,6 +568,22 @@ end;
 function TContainerRegistrationTests.CreateGreeter(Resolver: TResolver): IGreeter;
 begin
   Result := TGreeter.Create;
+end;
+
+function TContainerRegistrationTests.CreateSimpleGreeter: IGreeter;
+begin
+  Result := TGreeter.Create;
+end;
+
+procedure TContainerRegistrationTests.SetLifetime(const Link: TServiceLink; const Lifetime: TLifetime);
+begin
+  case Lifetime of
+    TLifetime.Transient : Link.AsTransient;
+    TLifetime.Singleton : Link.AsSingleton;
+    TLifetime.Scoped    : Link.AsScoped;
+  else
+    raise ENotSupportedException.CreateFmt(UnsupportedLifetimeMessage, [Ord(Lifetime)]);
+  end;
 end;
 
 procedure TContainerRegistrationTests.CheckRegistration(const Registration: IRegistration; const Lifetime: TLifetime; const Name: string);
