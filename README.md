@@ -479,3 +479,7 @@ Every collection, the container and a scope can be shared between threads. The l
 - An object may be in only one owning collection, and only once.
 - The pairs of a dictionary or multimap, also in a query, compare values with the default comparer. For records with strings that compares memory, so equal contents can count as different. The same applies to `Remove` on a multimap.
 - `Union` and `Intersect` on a query of a sorted dictionary take quadratic time.
+
+## License
+
+Collections4D is available under the [MIT License](LICENSE).
