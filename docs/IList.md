@@ -1,0 +1,58 @@
+# IList\<T\>
+
+`IList<T>` keeps items in the order in which you add them. You can read, replace, insert and remove items by position, and the first position is 0. A list can hold the same value more than once. Several threads can use the same list at the same time. A list made with `NewObjectList` also owns its objects: it frees an object when you remove it.
+
+## Example
+
+```delphi
+program ListExample;
+
+{$APPTYPE CONSOLE}
+
+uses
+  Collections4D.Interfaces,
+  Collections4D.Factory;
+
+begin
+  const Names = TCollections.NewList<string>;
+  Names.Add('Carol');
+  Names.AddRange(['Alice', 'Bob']);
+  Names.Sort;
+
+  for var Name in Names do
+  begin
+    Writeln(Name);
+  end;
+end.
+```
+
+This writes `Alice`, `Bob` and `Carol`.
+
+## Properties
+
+| Name | Purpose | Example |
+|---|---|---|
+| `Count` | The number of items. | `Writeln(Names.Count);` |
+| `IsEmpty` | True when the list has no items. | `if Names.IsEmpty then Exit;` |
+| `Items[Index]` | Reads or replaces the item at a position. You can leave out the word `Items`. | `Names[0] := 'Dave';` |
+
+## Methods
+
+| Name | Purpose | Example |
+|---|---|---|
+| `Add` | Adds an item at the end and returns its position. | `const Position = Names.Add('Dave');` |
+| `AddRange` | Adds several items at the end. | `Names.AddRange(['Dave', 'Eve']);` |
+| `Insert` | Puts an item at a position; the items after it move up. | `Names.Insert(0, 'Dave');` |
+| `Remove` | Removes the first item with this value. Returns False when there is none. | `const IsRemoved = Names.Remove('Bob');` |
+| `Delete` | Removes the item at a position. | `Names.Delete(0);` |
+| `Extract` | Removes the first item with this value and returns it. The list does not free it. Raises `EKeyNotFound` when there is none. | `const Name = Names.Extract('Bob');` |
+| `Clear` | Removes all items. | `Names.Clear;` |
+| `Contains` | True when the value is in the list. | `const HasBob = Names.Contains('Bob');` |
+| `IndexOf` | The position of the first item with this value, or -1 when there is none. | `const Position = Names.IndexOf('Bob');` |
+| `Sort` | Sorts the list, in the default order or with your own comparer. | `Names.Sort(TIStringComparer.Ordinal);` |
+| `Query` | Starts a query on a copy of the items, for example to filter them. | `const FirstTwo = Names.Query.Take(2).ToArray;` |
+| `ToArray` | Returns a copy of the items as an array. | `const Copied = Names.ToArray;` |
+| `AsReadOnly` | Returns a view that follows the list but cannot change it. | `const View = Names.AsReadOnly;` |
+| `for..in` | Goes through a copy of the items, so you can change the list inside the loop. | `for var Name in Names do Writeln(Name);` |
+
+A position that does not exist raises `EIndexOutOfRange`.

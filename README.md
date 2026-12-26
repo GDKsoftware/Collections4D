@@ -102,6 +102,10 @@ end.
 
 `AsReadOnly`, on lists, dictionaries and sets, returns a view that follows the collection and cannot change it.
 
+Every property and method, with an example:
+
+- [`IList<T>`](docs/IList.md)
+
 ## Query
 
 Every collection has `Query`, which returns a `TQuery<T>` over a copy of the items. Every step runs immediately and returns a new query. `TQuery.ToDictionary` raises `EDuplicateKey` for a duplicate key, and its dictionary does not own the items.
