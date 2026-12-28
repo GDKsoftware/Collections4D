@@ -72,3 +72,5 @@ A position that does not exist raises `EIndexOutOfRange`.
 `NewSortedObjectList<TPerson>(Comparer, False)` makes a list of objects that it does not own, so you free them yourself.
 
 Do not change the sort order of an object while it is in the list, because the list then cannot find it any more.
+
+To show the items in a WebStencils template, use a [`TCollectionView<T>`](TCollectionView.md).

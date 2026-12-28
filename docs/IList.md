@@ -74,3 +74,5 @@ A position that does not exist raises `EIndexOutOfRange`.
 `Extract` and `ExtractAll` of a list that owns its objects wait until no function of `RemoveAll` in another thread uses them. See [Thread safety and limits](ThreadSafety.md).
 
 `NewObjectList<TPerson>(False)` makes a list of objects that it does not own, so you free them yourself.
+
+To show the items in a WebStencils template, use a [`TCollectionView<T>`](TCollectionView.md).

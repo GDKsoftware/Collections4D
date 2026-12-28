@@ -65,3 +65,5 @@ In the examples below, `Others` is another set or list of strings.
 | `ToArray` | Returns a copy of the values as an array. | `const Copied = Colors.ToArray;` |
 | `AsReadOnly` | Returns a view that follows the set but cannot change it. | `const View = Colors.AsReadOnly;` |
 | `for..in` | Goes through a copy of the values, so you can change the set inside the loop. | `for var Color in Colors do Writeln(Color);` |
+
+To show the items in a WebStencils template, use a [`TCollectionView<T>`](TCollectionView.md).

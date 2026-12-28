@@ -33,6 +33,7 @@ contains
   Collections4D.SortedDictionary in '..\..\src\Collections4D.SortedDictionary.pas',
   Collections4D.List in '..\..\src\Collections4D.List.pas',
   Collections4D.ReadOnly in '..\..\src\Collections4D.ReadOnly.pas',
+  Collections4D.View in '..\..\src\Collections4D.View.pas',
   Collections4D.SortedList in '..\..\src\Collections4D.SortedList.pas',
   Collections4D.UniqueSet in '..\..\src\Collections4D.UniqueSet.pas',
   Collections4D.MultiMap in '..\..\src\Collections4D.MultiMap.pas',
