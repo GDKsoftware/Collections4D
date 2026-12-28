@@ -37,7 +37,8 @@ type
 
     function GetItems(const Key: K): TArray<V>;
 
-    // Both are called inside the lock.
+    // These are called inside the lock.
+    procedure AddBucket(const Key: K; const Value: V);
     function TryFindValue(const Bucket: TBucket; const Value: V; out Index: Integer): Boolean;
     procedure DetachBucket(const Bucket: TBucket);
 
@@ -54,7 +55,7 @@ type
     function EqualityComparer: IEqualityComparer<TPair<K, V>>; override;
 
   public
-    // A nil comparer means TEqualityComparer<K>.Default. Only objects can be owned.
+    // A nil comparer means the default one. Only objects can be owned.
     constructor Create(const OwnsValues: Boolean; const Comparer: IEqualityComparer<K>);
     destructor Destroy; override;
     procedure BeforeDestruction; override;
@@ -74,7 +75,9 @@ type
 implementation
 
 uses
+  Collections4D.DefaultEqualityComparer,
   Collections4D.Exceptions,
+  Collections4D.OwnedValues,
   Collections4D.PairComparer;
 
 { TInterfacedMultiMap<K, V>.TBucket }
@@ -98,9 +101,9 @@ constructor TInterfacedMultiMap<K, V>.Create(const OwnsValues: Boolean; const Co
 begin
   inherited Create;
   FOwnsValues    := OwnsValues;
-  FKeyComparer   := Comparer;
-  FValueComparer := TEqualityComparer<V>.Default;
-  FPairComparer  := TPairComparer<K, V>.Create(Comparer);
+  FKeyComparer   := TDefaultEqualityComparer<K>.Resolve(Comparer);
+  FValueComparer := TDefaultEqualityComparer<V>.Resolve(nil);
+  FPairComparer  := TPairComparer<K, V>.Create(FKeyComparer);
   FBuckets       := TDictionary<K, TBucket>.Create(FKeyComparer);
 end;
 
@@ -156,16 +159,31 @@ procedure TInterfacedMultiMap<K, V>.Add(const Key: K; const Value: V);
 begin
   Lock;
   try
+    GuardRoom(1);
     var Bucket: TBucket;
-    if not FBuckets.TryGetValue(Key, Bucket) then
+    if FBuckets.TryGetValue(Key, Bucket) then
     begin
-      Bucket := TBucket.Create(Key);
-      FBuckets.Add(Key, Bucket);
+      Bucket.Values.Add(Value);
+    end
+    else
+    begin
+      AddBucket(Key, Value);
     end;
-    Bucket.Values.Add(Value);
     Inc(FPairCount);
   finally
     Unlock;
+  end;
+end;
+
+procedure TInterfacedMultiMap<K, V>.AddBucket(const Key: K; const Value: V);
+begin
+  const Bucket = TBucket.Create(Key);
+  try
+    Bucket.Values.Add(Value);
+    FBuckets.Add(Key, Bucket);
+  except
+    Bucket.Free;
+    raise;
   end;
 end;
 
@@ -199,11 +217,15 @@ end;
 
 procedure TInterfacedMultiMap<K, V>.Clear;
 begin
-  const Discarded = ExtractAll;
-  for var Pair in Discarded do
+  const Discarded = TakeAll;
+
+  var Values: TArray<V>;
+  SetLength(Values, Length(Discarded));
+  for var Index: Integer := 0 to High(Discarded) do
   begin
-    ReleaseOwned([Pair.Value]);
+    Values[Index] := Discarded[Index].Value;
   end;
+  ReleaseOwned(Values);
 end;
 
 function TInterfacedMultiMap<K, V>.TryDetachValue(const Key: K; const Value: V; out Detached: V): Boolean;
@@ -239,26 +261,23 @@ end;
 
 function TInterfacedMultiMap<K, V>.TryDetachKey(const Key: K; out Values: TArray<V>): Boolean;
 begin
-  Values := nil;
-
-  var Bucket: TBucket;
+  var Detached: TArray<V>;
+  var Bucket: TBucket := nil;
   Lock;
   try
     Result := FBuckets.TryGetValue(Key, Bucket);
     if Result then
     begin
+      Detached := Bucket.Values.ToArray;
       DetachBucket(Bucket);
-      Dec(FPairCount, Integer(Bucket.Values.Count));
+      Dec(FPairCount, Integer(Length(Detached)));
     end;
   finally
     Unlock;
   end;
 
-  if Result then
-  begin
-    Values := Bucket.Values.ToArray;
-    Bucket.Free;
-  end;
+  Values := Detached;
+  Bucket.Free;
 end;
 
 function TInterfacedMultiMap<K, V>.Snapshot: TArray<TPair<K, V>>;
@@ -340,7 +359,7 @@ procedure TInterfacedMultiMap<K, V>.ReleaseOwned(const Values: TArray<V>);
 begin
   if FOwnsValues then
   begin
-    ReleaseInstances<V>(Values);
+    TOwnedValues<V>.FreeInstances(Values);
   end;
 end;
 

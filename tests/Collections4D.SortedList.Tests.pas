@@ -31,6 +31,8 @@ type
     procedure AssertItems(const Expected: string; const Items: TArray<Integer>);
     // Orders on the tens only, so for example 21 and 25 have the same sort order.
     function CreateTensList: ISortedList<Integer>;
+    // A separate method: a comparer made next to a closure that captures it would keep itself alive.
+    function CreateFailingOrder: IComparer<Integer>;
 
   public
     [Setup]
@@ -74,6 +76,12 @@ type
     procedure RemoveAll_Matches_StaysSorted;
     [Test]
     procedure ExtractAll_Items_AreSorted;
+    [Test]
+    procedure AddRange_ManyValues_SameAsAddingOneByOne;
+    [Test]
+    procedure AddRange_ComparerRaises_LeavesListUnchanged;
+    [Test]
+    procedure Add_NaN_StaysSearchable;
   end;
 
   [TestFixture]
@@ -385,6 +393,77 @@ begin
   Assert.IsTrue(Numbers.IsEmpty);
   Assert.AreEqual(1, Extracted[0]);
   Assert.AreEqual(3, Extracted[2]);
+end;
+
+procedure TSortedListTests.AddRange_ManyValues_SameAsAddingOneByOne;
+const
+  ValueCount = 200;
+begin
+  const Expected = CreateTensList;
+  const Actual = CreateTensList;
+  var Values: TArray<Integer>;
+  SetLength(Values, ValueCount);
+
+  // Three rounds: into an empty list, and between and beside items that are there already.
+  for var Round := 1 to 3 do
+  begin
+    for var Index := 0 to ValueCount - 1 do
+    begin
+      Values[Index] := (Index * 7919 * Round) mod 1000;
+      Expected.Add(Values[Index]);
+    end;
+    Actual.AddRange(Values);
+  end;
+
+  Assert.AreEqual(3 * ValueCount, Actual.Count);
+  for var Index := 0 to Actual.Count - 1 do
+  begin
+    Assert.AreEqual(Expected[Index], Actual[Index]);
+  end;
+end;
+
+function TSortedListTests.CreateFailingOrder: IComparer<Integer>;
+begin
+  Result := TComparer<Integer>.Construct(
+    function(const Left, Right: Integer): Integer
+    begin
+      const MustRaise = (Left = 30) or (Right = 30);
+      if MustRaise then
+        raise EInvalidOpException.Create('No order');
+      Result := Left - Right;
+    end);end;
+
+procedure TSortedListTests.AddRange_ComparerRaises_LeavesListUnchanged;
+begin
+
+  const Numbers = TCollections.NewSortedList<Integer>(CreateFailingOrder);
+  Numbers.AddRange([2, 1]);
+  var Values: TArray<Integer>;
+  SetLength(Values, 40);
+  for var Index: Integer := 0 to High(Values) do
+  begin
+    Values[Index] := Index;
+  end;
+
+  Assert.WillRaise(
+    procedure
+    begin
+      Numbers.AddRange(Values);
+    end,
+    EInvalidOpException);
+
+  AssertItems('1,2', Numbers.ToArray);
+end;
+
+procedure TSortedListTests.Add_NaN_StaysSearchable;
+begin
+  const Numbers = TCollections.NewSortedList<Double>;
+  Numbers.AddRange([3, Double.NaN, 1, Double.NaN, 2]);
+
+  Assert.AreEqual(0, Numbers.IndexOf(Double.NaN));
+  Assert.AreEqual(2, Numbers.IndexOf(1));
+  Assert.AreEqual(3, Numbers.IndexOf(2));
+  Assert.AreEqual(4, Numbers.IndexOf(3));
 end;
 
 { TSortedListOwnershipTests }

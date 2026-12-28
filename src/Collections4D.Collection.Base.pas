@@ -20,7 +20,12 @@ type
     procedure Lock;
     procedure Unlock;
 
-    // All three are called inside the lock. Snapshot returns a new array that the collection does not change afterwards.
+    // Called inside the lock, before items are added.
+    procedure GuardRoom(const AddedCount: NativeInt);
+    // Empties the collection without waiting for functions that still use the items.
+    function TakeAll: TArray<T>;
+
+    // These are called inside the lock. Snapshot returns a new array that the collection does not change afterwards.
     function Snapshot: TArray<T>; virtual; abstract;
     // Empties the collection and hands out what Snapshot would return, so nothing is released inside the lock.
     function DetachAll: TArray<T>; virtual; abstract;
@@ -28,13 +33,10 @@ type
 
     function EqualityComparer: IEqualityComparer<T>; virtual;
 
-    // Frees the items when T is a class. Call it outside the lock.
-    class procedure ReleaseItems(const Items: TArray<T>); static;
-
-    // For values of another type than the items, such as the values of a dictionary.
-    class procedure ReleaseInstances<U>(const Instances: TArray<U>); static;
     // False for types other than classes, which are never owned.
     class function IsSameInstance<U>(const Left: U; const Right: U): Boolean; static;
+
+    property CriticalSection: TCriticalSection read FLock;
 
   public
     constructor Create;
@@ -42,7 +44,7 @@ type
 
     function Contains(const Value: T): Boolean; virtual;
     function ToArray: TArray<T>;
-    function ExtractAll: TArray<T>;
+    function ExtractAll: TArray<T>; virtual;
     function Query: TQuery<T>;
     function GetEnumerator: TSnapshotEnumerator<T>;
 
@@ -54,28 +56,10 @@ implementation
 
 uses
   System.SysUtils,
-  System.Rtti;
+  Collections4D.DefaultEqualityComparer,
+  Collections4D.Exceptions;
 
 { TBaseCollection<T> }
-
-class procedure TBaseCollection<T>.ReleaseItems(const Items: TArray<T>);
-begin
-  ReleaseInstances<T>(Items);
-end;
-
-class procedure TBaseCollection<T>.ReleaseInstances<U>(const Instances: TArray<U>);
-begin
-  const HoldsObjects = (GetTypeKind(U) = tkClass);
-  if not HoldsObjects then
-    Exit;
-
-  for var Element in Instances do
-  begin
-    const Value = TValue.From<U>(Element);
-    const Instance = Value.AsObject;
-    Instance.Free;
-  end;
-end;
 
 class function TBaseCollection<T>.IsSameInstance<U>(const Left: U; const Right: U): Boolean;
 begin
@@ -98,8 +82,14 @@ end;
 
 function TBaseCollection<T>.Contains(const Value: T): Boolean;
 begin
-  const Items = Query;
-  Result := Items.Contains(Value);
+  // Compares inside the lock: outside it another thread could free an item while the comparer reads it.
+  Lock;
+  try
+    const Items = TQuery<T>.Create(Snapshot, EqualityComparer);
+    Result := Items.Contains(Value);
+  finally
+    Unlock;
+  end;
 end;
 
 function TBaseCollection<T>.ToArray: TArray<T>;
@@ -108,6 +98,11 @@ begin
 end;
 
 function TBaseCollection<T>.ExtractAll: TArray<T>;
+begin
+  Result := TakeAll;
+end;
+
+function TBaseCollection<T>.TakeAll: TArray<T>;
 begin
   // Assigning Result releases what the variable of the caller held, so that happens outside the lock.
   var Extracted: TArray<T>;
@@ -169,9 +164,16 @@ begin
   FLock.Leave;
 end;
 
+procedure TBaseCollection<T>.GuardRoom(const AddedCount: NativeInt);
+begin
+  const HasRoom = (Int64(ItemCount) + AddedCount <= High(Integer));
+  if not HasRoom then
+    raise ETooManyItems.CreateFmt(TooManyItemsMessage, [High(Integer)]);
+end;
+
 function TBaseCollection<T>.EqualityComparer: IEqualityComparer<T>;
 begin
-  Result := TEqualityComparer<T>.Default;
+  Result := TDefaultEqualityComparer<T>.Resolve(nil);
 end;
 
 end.

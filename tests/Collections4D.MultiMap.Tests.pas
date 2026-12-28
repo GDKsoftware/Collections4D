@@ -87,6 +87,8 @@ type
     procedure ExtractKey_UnknownKey_ReturnsEmpty;
     [Test]
     procedure ExtractAll_OwnedValues_HandsThemOver;
+    [Test]
+    procedure Clear_DestructorRaises_FreesOthers;
   end;
 
 implementation
@@ -592,6 +594,24 @@ begin
   begin
     Pair.Value.Free;
   end;
+end;
+
+procedure TMultiMapTests.Clear_DestructorRaises_FreesOthers;
+begin
+  const Objects = TCollections.NewObjectMultiMap<Integer, TTrackedObject>;
+  Objects.Add(1, TRaisingObject.Create(@FDestroyedCount));
+  Objects.Add(1, TTrackedObject.Create(@FDestroyedCount));
+  Objects.Add(2, TRaisingObject.Create(@FDestroyedCount));
+
+  Assert.WillRaise(
+    procedure
+    begin
+      Objects.Clear;
+    end,
+    EDestruction);
+
+  Assert.IsTrue(Objects.IsEmpty);
+  Assert.AreEqual(3, FDestroyedCount);
 end;
 
 end.

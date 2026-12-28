@@ -63,12 +63,14 @@ This writes `Alice`, `Bob` and `Carol`.
 | `Clear` | Removes all items. | `Names.Clear;` |
 | `Contains` | True when the value is in the list. | `const HasBob = Names.Contains('Bob');` |
 | `IndexOf` | The position of the first item with this value, or -1 when there is none. | `const Position = Names.IndexOf('Bob');` |
-| `Sort` | Sorts the list, in the default order or with your own comparer. | `Names.Sort(TIStringComparer.Ordinal);` |
+| `Sort` | Sorts the list, in the default order or with your own comparer. Items with the same sort order keep their order. | `Names.Sort(TIStringComparer.Ordinal);` |
 | `Query` | Starts a query on a copy of the items, for example to filter them. | `const FirstTwo = Names.Query.Take(2).ToArray;` |
 | `ToArray` | Returns a copy of the items as an array. | `const Copied = Names.ToArray;` |
 | `AsReadOnly` | Returns a view that follows the list but cannot change it. | `const View = Names.AsReadOnly;` |
 | `for..in` | Goes through a copy of the items, so you can change the list inside the loop. | `for var Name in Names do Writeln(Name);` |
 
 A position that does not exist raises `EIndexOutOfRange`.
+
+`Extract` and `ExtractAll` of a list that owns its objects wait until no function of `RemoveAll` in another thread uses them. See [Thread safety and limits](ThreadSafety.md).
 
 `NewObjectList<TPerson>(False)` makes a list of objects that it does not own, so you free them yourself.

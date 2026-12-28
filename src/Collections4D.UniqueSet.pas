@@ -31,7 +31,7 @@ type
     function EqualityComparer: IEqualityComparer<T>; override;
 
   public
-    // A nil comparer means TEqualityComparer<T>.Default.
+    // A nil comparer means the default one.
     constructor Create(const Comparer: IEqualityComparer<T>);
     destructor Destroy; override;
 
@@ -54,6 +54,7 @@ type
 implementation
 
 uses
+  Collections4D.DefaultEqualityComparer,
   Collections4D.IdentityComparer,
   Collections4D.ReadOnly;
 
@@ -62,12 +63,8 @@ uses
 constructor TInterfacedSet<T>.Create(const Comparer: IEqualityComparer<T>);
 begin
   inherited Create;
-  FComparer := Comparer;
-  if not Assigned(FComparer) then
-  begin
-    FComparer := TEqualityComparer<T>.Default;
-  end;
-  FItems := TDictionary<T, T>.Create(FComparer);
+  FComparer := TDefaultEqualityComparer<T>.Resolve(Comparer);
+  FItems    := TDictionary<T, T>.Create(FComparer);
 end;
 
 destructor TInterfacedSet<T>.Destroy;
@@ -90,6 +87,7 @@ function TInterfacedSet<T>.Add(const Value: T): Boolean;
 begin
   Lock;
   try
+    GuardRoom(1);
     Result := FItems.TryAdd(Value, Value);
   finally
     Unlock;
@@ -152,6 +150,7 @@ begin
   try
     for var Element in Incoming do
     begin
+      GuardRoom(1);
       FItems.TryAdd(Element, Element);
     end;
   finally

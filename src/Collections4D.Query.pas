@@ -14,6 +14,8 @@ type
     FItems: TArray<T>;
     FComparer: IEqualityComparer<T>;
 
+    class procedure GuardSize(const Size: Int64); static;
+
     function GetCount: Integer;
     function GetIsEmpty: Boolean;
     function GetEqualityComparer: IEqualityComparer<T>;
@@ -22,15 +24,16 @@ type
     function Unique: TQuery<T>;
 
   public
-    // The query keeps a reference to Items.
+    // The query keeps a reference to Items. Raises ETooManyItems when they cannot be counted with an Integer.
     constructor Create(const Items: TArray<T>); overload;
-    // A nil comparer means TEqualityComparer<T>.Default.
+    // A nil comparer means the default one.
     constructor Create(const Items: TArray<T>; const Comparer: IEqualityComparer<T>); overload;
 
     function Where(const Predicate: TPredicate<T>): TQuery<T>;
 
+    // Items with the same sort order keep their order.
     function Ordered: TQuery<T>; overload;
-    // A nil comparer means TComparer<T>.Default.
+    // A nil comparer means the default order.
     function Ordered(const Comparer: IComparer<T>): TQuery<T>; overload;
     function Ordered(const Comparison: TComparison<T>): TQuery<T>; overload;
 
@@ -88,17 +91,28 @@ implementation
 uses
   System.Math,
   System.Generics.Collections,
-  Collections4D.Exceptions;
+  Collections4D.DefaultEqualityComparer,
+  Collections4D.DefaultOrder,
+  Collections4D.Exceptions,
+  Collections4D.StableSort;
 
 { TQuery<T> }
 
+class procedure TQuery<T>.GuardSize(const Size: Int64);
+begin
+  const IsTooLarge = (Size > High(Integer));
+  if IsTooLarge then
+    raise ETooManyItems.CreateFmt(TooManyItemsMessage, [High(Integer)]);
+end;
+
 constructor TQuery<T>.Create(const Items: TArray<T>);
 begin
-  Create(Items, TEqualityComparer<T>.Default);
+  Create(Items, nil);
 end;
 
 constructor TQuery<T>.Create(const Items: TArray<T>; const Comparer: IEqualityComparer<T>);
 begin
+  GuardSize(Length(Items));
   FItems    := Items;
   FComparer := Comparer;
 end;
@@ -124,46 +138,14 @@ end;
 
 function TQuery<T>.Ordered: TQuery<T>;
 begin
-  Result := Ordered(TComparer<T>.Default);
+  const DefaultOrder: IComparer<T> = nil;
+  Result := Ordered(DefaultOrder);
 end;
 
 function TQuery<T>.Ordered(const Comparer: IComparer<T>): TQuery<T>;
 begin
-  // Anonymous methods in a record cannot capture Self, so the values they need are copied to locals.
-  const Source = FItems;
-  var ElementComparer := Comparer;
-  if not Assigned(ElementComparer) then
-  begin
-    ElementComparer := TComparer<T>.Default;
-  end;
-
-  var Positions: TArray<Integer>;
-  SetLength(Positions, Count);
-  for var Index := 0 to High(Positions) do
-  begin
-    Positions[Index] := Index;
-  end;
-
-  // The RTL sort is not stable; the original position decides between equal items.
-  const PositionComparer = TComparer<Integer>.Construct(
-    function(const Left, Right: Integer): Integer
-    begin
-      Result := ElementComparer.Compare(Source[Left], Source[Right]);
-      const IsTie = (Result = 0);
-      if IsTie then
-      begin
-        Result := Left - Right;
-      end;
-    end);
-  TArray.Sort<Integer>(Positions, PositionComparer);
-
-  var Sorted: TArray<T>;
-  SetLength(Sorted, Count);
-  for var Index := 0 to High(Positions) do
-  begin
-    Sorted[Index] := Source[Positions[Index]];
-  end;
-
+  const Order = TDefaultOrder<T>.Resolve(Comparer);
+  const Sorted = TStableSort<T>.Sort(FItems, Order);
   Result := Derive(Sorted);
 end;
 
@@ -195,6 +177,8 @@ end;
 
 function TQuery<T>.Concat(const Other: TQuery<T>): TQuery<T>;
 begin
+  GuardSize(Int64(Count) + Other.Count);
+
   var Combined: TArray<T>;
   SetLength(Combined, Count + Other.Count);
   for var Index := 0 to Count - 1 do
@@ -486,14 +470,7 @@ end;
 
 function TQuery<T>.GetEqualityComparer: IEqualityComparer<T>;
 begin
-  if Assigned(FComparer) then
-  begin
-    Result := FComparer;
-  end
-  else
-  begin
-    Result := TEqualityComparer<T>.Default;
-  end;
+  Result := TDefaultEqualityComparer<T>.Resolve(FComparer);
 end;
 
 function TQuery<T>.Derive(const Items: TArray<T>): TQuery<T>;

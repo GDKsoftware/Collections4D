@@ -4,6 +4,7 @@ interface
 
 uses
   System.SysUtils,
+  System.Generics.Defaults,
   DUnitX.TestFramework,
   Collections4D.Interfaces;
 
@@ -16,6 +17,9 @@ type
 
     procedure AddNumbers;
     procedure AssertItems(const Expected: string; const Items: TArray<Integer>);
+    // Separate methods: a comparer made next to a closure that captures it would keep itself alive.
+    function CreateFailingOrder: IComparer<Integer>;
+    function CreateChangingOrder: IComparer<Integer>;
 
   public
     [Setup]
@@ -89,6 +93,14 @@ type
     procedure ExtractAll_Items_EmptiesList;
     [Test]
     procedure ExtractAll_ManyThreads_LosesNothing;
+    [Test]
+    procedure Sort_NaN_ComesFirst;
+    [Test]
+    procedure Sort_ComparerRaises_LeavesListUnchanged;
+    [Test]
+    procedure Sort_ComparerChangesList_RaisesCollectionChanged;
+    [Test]
+    procedure Sort_EqualOrder_KeepsOrder;
   end;
 
   [TestFixture]
@@ -134,12 +146,19 @@ type
     procedure ExtractAll_OwnedObjects_HandsThemOver;
     [Test]
     procedure SetItem_ManyThreadsOwned_FreesEachOnce;
+    [Test]
+    procedure RemoveAll_ItemRemovedMeanwhile_KeepsItAliveForPredicate;
+    [Test]
+    procedure RemoveAll_ObjectAddedMeanwhile_KeepsIt;
+    [Test]
+    procedure Extract_ItemInUseByOtherThread_WaitsForPredicate;
+    [Test]
+    procedure Clear_DestructorRaises_FreesOthers;
   end;
 
 implementation
 
 uses
-  System.Generics.Defaults,
   Collections4D.Exceptions,
   Collections4D.List,
   Collections4D.ReadOnly,
@@ -670,6 +689,83 @@ begin
   Assert.AreEqual<NativeInt>(WriterCount * ItemsPerWriter, Collected);
 end;
 
+procedure TListTests.Sort_NaN_ComesFirst;
+begin
+  const Numbers = TCollections.NewList<Double>;
+  Numbers.AddRange([3, Double.NaN, 1, 2]);
+
+  Numbers.Sort;
+
+  Assert.IsTrue(Numbers[0].IsNan);
+  Assert.AreEqual<Double>(1, Numbers[1]);
+  Assert.AreEqual<Double>(2, Numbers[2]);
+  Assert.AreEqual<Double>(3, Numbers[3]);
+end;
+
+function TListTests.CreateFailingOrder: IComparer<Integer>;
+begin
+  Result := TComparer<Integer>.Construct(
+    function(const Left, Right: Integer): Integer
+    begin
+      const MustRaise = (Right = 2);
+      if MustRaise then
+        raise EInvalidOpException.Create('No order');
+      Result := Left - Right;
+    end);end;
+
+procedure TListTests.Sort_ComparerRaises_LeavesListUnchanged;
+begin
+  FList.AddRange([3, 1, 2]);
+
+
+  Assert.WillRaise(
+    procedure
+    begin
+      FList.Sort(CreateFailingOrder);
+    end,
+    EInvalidOpException);
+
+  AssertItems('3,1,2', FList.ToArray);
+end;
+
+function TListTests.CreateChangingOrder: IComparer<Integer>;
+begin
+  Result := TComparer<Integer>.Construct(
+    function(const Left, Right: Integer): Integer
+    begin
+      FList.Add(4);
+      Result := Left - Right;
+    end);end;
+
+procedure TListTests.Sort_ComparerChangesList_RaisesCollectionChanged;
+begin
+  FList.AddRange([3, 1, 2]);
+
+
+  Assert.WillRaise(
+    procedure
+    begin
+      FList.Sort(CreateChangingOrder);
+    end,
+    ECollectionChanged);
+
+  Assert.AreEqual(3, FList[0]);
+end;
+
+procedure TListTests.Sort_EqualOrder_KeepsOrder;
+begin
+  FList.AddRange([25, 11, 21, 19]);
+  const Tens = TComparer<Integer>.Construct(
+    function(const Left, Right: Integer): Integer
+    begin
+      Result := (Left div 10) - (Right div 10);
+    end);
+
+  FList.Sort(Tens);
+
+  AssertItems('11,19,25,21', FList.ToArray);
+end;
+
 { TListOwnershipTests }
 
 procedure TListOwnershipTests.Setup;
@@ -911,6 +1007,88 @@ begin
   begin
     Assert.AreEqual(1, DestroyedCount);
   end;
+end;
+
+procedure TListOwnershipTests.RemoveAll_ItemRemovedMeanwhile_KeepsItAliveForPredicate;
+begin
+  const Objects = TCollections.NewObjectList<TTrackedObject>;
+  Objects.Add(TTrackedObject.Create(@FDestroyedCount));
+  Objects.Add(TTrackedObject.Create(@FDestroyedCount));
+  var DestroyedInside := 0;
+
+  const RemovedCount = Objects.RemoveAll(
+    function(Element: TTrackedObject): Boolean
+    begin
+      Objects.Clear;
+      Inc(DestroyedInside, FDestroyedCount);
+      Result := True;
+    end);
+
+  Assert.AreEqual(0, RemovedCount);
+  Assert.AreEqual(0, DestroyedInside);
+  Assert.AreEqual(2, FDestroyedCount);
+end;
+
+procedure TListOwnershipTests.RemoveAll_ObjectAddedMeanwhile_KeepsIt;
+begin
+  const Objects = TCollections.NewObjectList<TTrackedObject>;
+  Objects.Add(TTrackedObject.Create(@FDestroyedCount));
+
+  // Would the first object be freed at once, then the new one could get its address and count as the first.
+  const RemovedCount = Objects.RemoveAll(
+    function(Element: TTrackedObject): Boolean
+    begin
+      Objects.Clear;
+      Objects.Add(TTrackedObject.Create(@FDestroyedCount));
+      Result := True;
+    end);
+
+  Assert.AreEqual(0, RemovedCount);
+  Assert.AreEqual(1, Objects.Count);
+  Assert.AreEqual(1, FDestroyedCount);
+end;
+
+procedure TListOwnershipTests.Extract_ItemInUseByOtherThread_WaitsForPredicate;
+begin
+  const Objects = TCollections.NewObjectList<TTrackedObject>;
+  const Element = TTrackedObject.Create(@FDestroyedCount);
+  Objects.Add(Element);
+  var Extractor: TBackgroundWork := nil;
+  var IsExtractorBlocked := False;
+
+  Objects.RemoveAll(
+    function(Candidate: TTrackedObject): Boolean
+    begin
+      Extractor := TBackgroundWork.Create(
+        procedure
+        begin
+          Objects.Extract(Element).Free;
+        end);
+      IsExtractorBlocked := Extractor.IsBlocked;
+      Result := False;
+    end);
+  Extractor.Free;
+
+  Assert.IsTrue(IsExtractorBlocked);
+  Assert.AreEqual(1, FDestroyedCount);
+end;
+
+procedure TListOwnershipTests.Clear_DestructorRaises_FreesOthers;
+begin
+  const Objects = TCollections.NewObjectList<TTrackedObject>;
+  Objects.Add(TRaisingObject.Create(@FDestroyedCount));
+  Objects.Add(TTrackedObject.Create(@FDestroyedCount));
+  Objects.Add(TRaisingObject.Create(@FDestroyedCount));
+
+  Assert.WillRaise(
+    procedure
+    begin
+      Objects.Clear;
+    end,
+    EDestruction);
+
+  Assert.IsTrue(Objects.IsEmpty);
+  Assert.AreEqual(3, FDestroyedCount);
 end;
 
 end.

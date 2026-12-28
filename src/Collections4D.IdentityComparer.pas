@@ -23,14 +23,15 @@ implementation
 
 uses
   System.SysUtils,
-  System.Hash;
+  System.Hash,
+  Collections4D.DefaultEqualityComparer;
 
 { TIdentityComparer<T> }
 
 constructor TIdentityComparer<T>.Create;
 begin
   inherited Create;
-  FContent := TEqualityComparer<T>.Default;
+  FContent := TDefaultEqualityComparer<T>.Resolve(nil);
 end;
 
 function TIdentityComparer<T>.Equals(const Left: T; const Right: T): Boolean;

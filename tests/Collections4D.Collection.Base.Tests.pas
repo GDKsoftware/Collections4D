@@ -11,84 +11,70 @@ type
   TBaseCollectionTests = class
   public
     [Test]
-    procedure ReleaseItems_Objects_FreesEveryItem;
-    [Test]
-    procedure ReleaseItems_Integers_DoesNothing;
-    [Test]
-    procedure ReleaseItems_Interfaces_KeepsReferences;
+    [TestCase('Fits', '1,True')]
+    [TestCase('One too many', '2,False')]
+    [TestCase('Largest amount', '2147483647,False')]
+    procedure GuardRoom_AlmostFull_AcceptsWhatFits(const AddedCount: Integer; const IsAccepted: Boolean);
   end;
 
 implementation
 
 uses
-  Collections4D.Collection.Base;
+  Collections4D.Collection.Base,
+  Collections4D.Exceptions;
 
 type
-  TTrackedObject = class
-  private
-    FDestroyedCount: PInteger;
+  // Says that it has room for one more item, without using the memory for the others.
+  TAlmostFullCollection = class(TBaseCollection<Byte>)
+  protected
+    function Snapshot: TArray<Byte>; override;
+    function DetachAll: TArray<Byte>; override;
+    function ItemCount: Integer; override;
 
   public
-    constructor Create(const DestroyedCount: PInteger);
-    destructor Destroy; override;
+    function Accepts(const AddedCount: Integer): Boolean;
   end;
 
-  // Gives the tests access to the protected class method; it is never instantiated.
-  TReleaser<T> = class(TBaseCollection<T>)
-  public
-    class procedure Release(const Items: TArray<T>); static;
+{ TAlmostFullCollection }
+
+function TAlmostFullCollection.Snapshot: TArray<Byte>;
+begin
+  Result := nil;
+end;
+
+function TAlmostFullCollection.DetachAll: TArray<Byte>;
+begin
+  Result := nil;
+end;
+
+function TAlmostFullCollection.ItemCount: Integer;
+begin
+  Result := High(Integer) - 1;
+end;
+
+function TAlmostFullCollection.Accepts(const AddedCount: Integer): Boolean;
+begin
+  Result := True;
+  try
+    GuardRoom(AddedCount);
+  except
+    on ETooManyItems do
+    begin
+      Result := False;
+    end;
   end;
-
-{ TTrackedObject }
-
-constructor TTrackedObject.Create(const DestroyedCount: PInteger);
-begin
-  inherited Create;
-  FDestroyedCount := DestroyedCount;
-end;
-
-destructor TTrackedObject.Destroy;
-begin
-  Inc(FDestroyedCount^);
-  inherited Destroy;
-end;
-
-{ TReleaser<T> }
-
-class procedure TReleaser<T>.Release(const Items: TArray<T>);
-begin
-  ReleaseItems(Items);
 end;
 
 { TBaseCollectionTests }
 
-procedure TBaseCollectionTests.ReleaseItems_Objects_FreesEveryItem;
+procedure TBaseCollectionTests.GuardRoom_AlmostFull_AcceptsWhatFits(const AddedCount: Integer; const IsAccepted: Boolean);
 begin
-  var DestroyedCount := 0;
-  const First = TTrackedObject.Create(@DestroyedCount);
-  const Second = TTrackedObject.Create(@DestroyedCount);
-
-  TReleaser<TTrackedObject>.Release([First, nil, Second]);
-
-  Assert.AreEqual(2, DestroyedCount);
-end;
-
-procedure TBaseCollectionTests.ReleaseItems_Integers_DoesNothing;
-begin
-  Assert.WillNotRaise(
-    procedure
-    begin
-      TReleaser<Integer>.Release([1, 2]);
-    end);
-end;
-
-procedure TBaseCollectionTests.ReleaseItems_Interfaces_KeepsReferences;
-begin
-  const Item: IInterface = TInterfacedObject.Create;
-
-  TReleaser<IInterface>.Release([Item]);
-
-  Assert.AreEqual(1, (Item as TInterfacedObject).RefCount);
+  const Collection = TAlmostFullCollection.Create;
+  try
+    Assert.AreEqual(IsAccepted, Collection.Accepts(AddedCount));
+  finally
+    Collection.Free;
+  end;
 end;
 
 end.

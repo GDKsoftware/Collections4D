@@ -11,44 +11,44 @@ type
   TCollections = record
   public
     class function NewList<T>: IList<T>; overload; static;
-    // A nil comparer means TEqualityComparer<T>.Default.
+    // A nil comparer means the default one.
     class function NewList<T>(const Comparer: IEqualityComparer<T>): IList<T>; overload; static;
     class function NewObjectList<T: class>(const OwnsObjects: Boolean = True): IList<T>; static;
 
     class function NewSortedList<T>: ISortedList<T>; overload; static;
-    // A nil comparer means TComparer<T>.Default.
+    // A nil comparer means the default order.
     class function NewSortedList<T>(const Comparer: IComparer<T>): ISortedList<T>; overload; static;
     class function NewSortedObjectList<T: class>(const Comparer: IComparer<T>; const OwnsObjects: Boolean = True): ISortedList<T>; static;
 
     // The object variant owns the values.
     class function NewDictionary<K, V>: IDictionary<K, V>; overload; static;
-    // A nil comparer means TEqualityComparer<K>.Default.
+    // A nil comparer means the default one.
     class function NewDictionary<K, V>(const Comparer: IEqualityComparer<K>): IDictionary<K, V>; overload; static;
 
     class function NewObjectDictionary<K; V: class>: IDictionary<K, V>; overload; static;
-    // A nil comparer means TEqualityComparer<K>.Default.
+    // A nil comparer means the default one.
     class function NewObjectDictionary<K; V: class>(const Comparer: IEqualityComparer<K>): IDictionary<K, V>; overload; static;
 
     // Ordered by key. The object variant owns the values.
     class function NewSortedDictionary<K, V>: IDictionary<K, V>; overload; static;
-    // A nil comparer means TComparer<K>.Default.
+    // A nil comparer means the default order.
     class function NewSortedDictionary<K, V>(const Comparer: IComparer<K>): IDictionary<K, V>; overload; static;
 
     class function NewSortedObjectDictionary<K; V: class>: IDictionary<K, V>; overload; static;
-    // A nil comparer means TComparer<K>.Default.
+    // A nil comparer means the default order.
     class function NewSortedObjectDictionary<K; V: class>(const Comparer: IComparer<K>): IDictionary<K, V>; overload; static;
 
     class function NewSet<T>: ISet<T>; overload; static;
-    // A nil comparer means TEqualityComparer<T>.Default.
+    // A nil comparer means the default one.
     class function NewSet<T>(const Comparer: IEqualityComparer<T>): ISet<T>; overload; static;
 
     // The object variant owns the values.
     class function NewMultiMap<K, V>: IMultiMap<K, V>; overload; static;
-    // A nil comparer means TEqualityComparer<K>.Default.
+    // A nil comparer means the default one.
     class function NewMultiMap<K, V>(const Comparer: IEqualityComparer<K>): IMultiMap<K, V>; overload; static;
 
     class function NewObjectMultiMap<K; V: class>: IMultiMap<K, V>; overload; static;
-    // A nil comparer means TEqualityComparer<K>.Default.
+    // A nil comparer means the default one.
     class function NewObjectMultiMap<K; V: class>(const Comparer: IEqualityComparer<K>): IMultiMap<K, V>; overload; static;
 
     // The object variants own the items that are still inside; an item that you take is yours.
@@ -75,7 +75,7 @@ uses
 
 class function TCollections.NewList<T>: IList<T>;
 begin
-  Result := NewList<T>(TEqualityComparer<T>.Default);
+  Result := NewList<T>(nil);
 end;
 
 class function TCollections.NewList<T>(const Comparer: IEqualityComparer<T>): IList<T>;
@@ -90,7 +90,7 @@ end;
 
 class function TCollections.NewSortedList<T>: ISortedList<T>;
 begin
-  Result := NewSortedList<T>(TComparer<T>.Default);
+  Result := NewSortedList<T>(nil);
 end;
 
 class function TCollections.NewSortedList<T>(const Comparer: IComparer<T>): ISortedList<T>;
@@ -105,7 +105,7 @@ end;
 
 class function TCollections.NewDictionary<K, V>: IDictionary<K, V>;
 begin
-  Result := NewDictionary<K, V>(TEqualityComparer<K>.Default);
+  Result := NewDictionary<K, V>(nil);
 end;
 
 class function TCollections.NewDictionary<K, V>(const Comparer: IEqualityComparer<K>): IDictionary<K, V>;
@@ -115,7 +115,7 @@ end;
 
 class function TCollections.NewObjectDictionary<K, V>: IDictionary<K, V>;
 begin
-  Result := NewObjectDictionary<K, V>(TEqualityComparer<K>.Default);
+  Result := NewObjectDictionary<K, V>(nil);
 end;
 
 class function TCollections.NewObjectDictionary<K, V>(const Comparer: IEqualityComparer<K>): IDictionary<K, V>;
@@ -125,7 +125,7 @@ end;
 
 class function TCollections.NewSortedDictionary<K, V>: IDictionary<K, V>;
 begin
-  Result := NewSortedDictionary<K, V>(TComparer<K>.Default);
+  Result := NewSortedDictionary<K, V>(nil);
 end;
 
 class function TCollections.NewSortedDictionary<K, V>(const Comparer: IComparer<K>): IDictionary<K, V>;
@@ -135,7 +135,7 @@ end;
 
 class function TCollections.NewSortedObjectDictionary<K, V>: IDictionary<K, V>;
 begin
-  Result := NewSortedObjectDictionary<K, V>(TComparer<K>.Default);
+  Result := NewSortedObjectDictionary<K, V>(nil);
 end;
 
 class function TCollections.NewSortedObjectDictionary<K, V>(const Comparer: IComparer<K>): IDictionary<K, V>;
@@ -145,7 +145,7 @@ end;
 
 class function TCollections.NewSet<T>: ISet<T>;
 begin
-  Result := NewSet<T>(TEqualityComparer<T>.Default);
+  Result := NewSet<T>(nil);
 end;
 
 class function TCollections.NewSet<T>(const Comparer: IEqualityComparer<T>): ISet<T>;
@@ -155,7 +155,7 @@ end;
 
 class function TCollections.NewMultiMap<K, V>: IMultiMap<K, V>;
 begin
-  Result := NewMultiMap<K, V>(TEqualityComparer<K>.Default);
+  Result := NewMultiMap<K, V>(nil);
 end;
 
 class function TCollections.NewMultiMap<K, V>(const Comparer: IEqualityComparer<K>): IMultiMap<K, V>;
@@ -165,7 +165,7 @@ end;
 
 class function TCollections.NewObjectMultiMap<K, V>: IMultiMap<K, V>;
 begin
-  Result := NewObjectMultiMap<K, V>(TEqualityComparer<K>.Default);
+  Result := NewObjectMultiMap<K, V>(nil);
 end;
 
 class function TCollections.NewObjectMultiMap<K, V>(const Comparer: IEqualityComparer<K>): IMultiMap<K, V>;

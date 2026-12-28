@@ -3,7 +3,9 @@ unit Collections4D.TestThreads;
 interface
 
 uses
-  System.SysUtils;
+  System.SysUtils,
+  System.Classes,
+  System.SyncObjs;
 
 type
   ETestThreadTimeout = class(Exception);
@@ -15,14 +17,30 @@ type
     class procedure Run(const ThreadCount: Integer; const Work: TProc<Integer>); static;
   end;
 
-implementation
+  // Runs work on another thread while the test goes on.
+  TBackgroundWork = class
+  private
+    FThread: TThread;
+    FFinished: TEvent;
+    FError: TObject;
 
-uses
-  System.Classes,
-  System.SyncObjs;
+  public
+    constructor Create(const Work: TProc);
+    // Waits for the work.
+    destructor Destroy; override;
+
+    // True when the work is still waiting for something after a moment.
+    function IsBlocked: Boolean;
+    // Waits for the work and re-raises an exception from it.
+    procedure Finish;
+  end;
+
+implementation
 
 const
   TimeoutMilliseconds = 30000;
+  // Long enough for work that is not blocked to finish.
+  BlockedMilliseconds = 100;
 
 type
   TWorkerThread = class(TThread)
@@ -116,6 +134,53 @@ begin
 
   if Assigned(FirstError) then
     raise FirstError;
+end;
+
+{ TBackgroundWork }
+
+constructor TBackgroundWork.Create(const Work: TProc);
+begin
+  inherited Create;
+  FFinished := TEvent.Create(nil, True, False, '');
+  FThread   := TThread.CreateAnonymousThread(
+    procedure
+    begin
+      try
+        Work();
+      except
+        FError := TObject(AcquireExceptionObject);
+      end;
+      FFinished.SetEvent;
+    end);
+  FThread.FreeOnTerminate := False;
+  FThread.Start;
+end;
+
+destructor TBackgroundWork.Destroy;
+begin
+  FThread.Free;
+  FFinished.Free;
+  FError.Free;
+  inherited Destroy;
+end;
+
+function TBackgroundWork.IsBlocked: Boolean;
+begin
+  Result := (FFinished.WaitFor(BlockedMilliseconds) = wrTimeout);
+end;
+
+procedure TBackgroundWork.Finish;
+begin
+  const TimedOut = (FFinished.WaitFor(TimeoutMilliseconds) <> wrSignaled);
+  if TimedOut then
+    raise ETestThreadTimeout.CreateFmt('The work did not finish within %d ms', [TimeoutMilliseconds]);
+
+  if Assigned(FError) then
+  begin
+    const Error = FError;
+    FError := nil;
+    raise Error;
+  end;
 end;
 
 end.

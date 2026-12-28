@@ -30,17 +30,17 @@ type
 
     // Keeps the first of equal items.
     class function ToSet<T>(const Source: TQuery<T>): ISet<T>; overload; static;
-    // A nil comparer means TEqualityComparer<T>.Default.
+    // A nil comparer means the default one.
     class function ToSet<T>(const Source: TQuery<T>; const Comparer: IEqualityComparer<T>): ISet<T>; overload; static;
 
     // Groups the items by key; the items of one key keep their order.
     class function ToMultiMap<K, T>(const Source: TQuery<T>; const KeyOf: TFunc<T, K>): IMultiMap<K, T>; overload; static;
-    // A nil comparer means TEqualityComparer<K>.Default.
+    // A nil comparer means the default one.
     class function ToMultiMap<K, T>(const Source: TQuery<T>; const KeyOf: TFunc<T, K>; const Comparer: IEqualityComparer<K>): IMultiMap<K, T>; overload; static;
 
     // A duplicate key raises EDuplicateKey.
     class function ToDictionary<K, T>(const Source: TQuery<T>; const KeyOf: TFunc<T, K>): IDictionary<K, T>; overload; static;
-    // A nil comparer means TEqualityComparer<K>.Default.
+    // A nil comparer means the default one.
     class function ToDictionary<K, T>(const Source: TQuery<T>; const KeyOf: TFunc<T, K>; const Comparer: IEqualityComparer<K>): IDictionary<K, T>; overload; static;
   end;
 
@@ -133,7 +133,7 @@ end;
 
 class function TQuery.ToSet<T>(const Source: TQuery<T>): ISet<T>;
 begin
-  Result := ToSet<T>(Source, TEqualityComparer<T>.Default);
+  Result := ToSet<T>(Source, nil);
 end;
 
 class function TQuery.ToSet<T>(const Source: TQuery<T>; const Comparer: IEqualityComparer<T>): ISet<T>;
@@ -149,7 +149,7 @@ end;
 
 class function TQuery.ToMultiMap<K, T>(const Source: TQuery<T>; const KeyOf: TFunc<T, K>): IMultiMap<K, T>;
 begin
-  Result := ToMultiMap<K, T>(Source, KeyOf, TEqualityComparer<K>.Default);
+  Result := ToMultiMap<K, T>(Source, KeyOf, nil);
 end;
 
 class function TQuery.ToMultiMap<K, T>(const Source: TQuery<T>; const KeyOf: TFunc<T, K>; const Comparer: IEqualityComparer<K>): IMultiMap<K, T>;
@@ -166,7 +166,7 @@ end;
 
 class function TQuery.ToDictionary<K, T>(const Source: TQuery<T>; const KeyOf: TFunc<T, K>): IDictionary<K, T>;
 begin
-  Result := ToDictionary<K, T>(Source, KeyOf, TEqualityComparer<K>.Default);
+  Result := ToDictionary<K, T>(Source, KeyOf, nil);
 end;
 
 class function TQuery.ToDictionary<K, T>(const Source: TQuery<T>; const KeyOf: TFunc<T, K>; const Comparer: IEqualityComparer<K>): IDictionary<K, T>;

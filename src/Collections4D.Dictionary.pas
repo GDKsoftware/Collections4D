@@ -7,7 +7,7 @@ uses
   System.Generics.Defaults,
   System.Generics.Collections,
   Collections4D.Interfaces,
-  Collections4D.PinnedValues,
+  Collections4D.OwnedValues,
   Collections4D.Collection.Base;
 
 type
@@ -17,12 +17,12 @@ type
   TBaseKeyedCollection<K, V> = class abstract(TBaseCollection<TPair<K, V>>, IReadOnlyCollection<TPair<K, V>>, IReadOnlyDictionary<K, V>,
                                               IDictionary<K, V>)
   private
-    FOwnsValues: Boolean;
+    FOwned: TOwnedValues<V>;
     FPairComparer: IEqualityComparer<TPair<K, V>>;
     // Counts the stored values, so an update can see that nothing was stored since it read its value.
     FStoreCount: Int64;
-    // The values that a running AddOrUpdate reads.
-    FPinnedValues: TPinnedValues<V>;
+
+    class function ReadValues(const Pairs: TArray<TPair<K, V>>): TArray<V>; static;
 
     function GetItem(const Key: K): V;
     procedure SetItem(const Key: K; const Value: V);
@@ -30,16 +30,25 @@ type
     // Called inside the lock.
     procedure Store(const Key: K; const Value: V; const IsPresent: Boolean);
 
+    // Returns what the dictionary holds now: Created, or the value that was stored under the key meanwhile.
+    function StoreCreated(const Key: K; const Created: V): V;
+    function IsOwnedUnder(const Key: K; const Value: V): Boolean;
     // One attempt; False when another thread changed the value of the key while Update ran.
-    function TryAddOrUpdate(const Key: K; const NewValue: V; const Update: TFunc<V, V>; out Stored: V): Boolean;
-    // Reads the value and keeps an owned one alive until Unpin.
+    function TryAddOrUpdate(const Key: K; const NewValue: V; const CanStoreNewValue: Boolean; const Update: TFunc<V, V>; out Stored: V): Boolean;
+    // Reads the value, which the current thread then uses until it unpins it.
     function TryPin(const Key: K; out Value: V; out StoreCount: Int64): Boolean;
-    procedure Unpin(const Value: V);
+    function TryStoreUpdated(const Key: K; const NewValue: V; const Seen: V; const SeenStoreCount: Int64; const Updated: V): Boolean;
     // Stores Updated only when the key still is as it was read.
     function TryStoreUnchanged(const Key: K; const WasPresent: Boolean; const Seen: V; const SeenStoreCount: Int64; const Updated: V): Boolean;
 
+    // Returns the pairs, whose values the current thread then uses until it unpins them.
+    function TakePinnedSnapshot: TArray<TPair<K, V>>;
+    // Returns the number of removed pairs.
+    function RemoveUnchanged(const Pairs: TArray<TPair<K, V>>): Integer;
+
     procedure ReleaseValue(const Value: V);
-    procedure ReleasePairs(const Pairs: TArray<TPair<K, V>>);
+    // For a value that could not be stored; the function that made it can have stored it elsewhere in the dictionary.
+    procedure ReleaseUnstored(const Value: V);
 
   protected
     FIdentity: IEqualityComparer<V>;
@@ -52,8 +61,8 @@ type
     procedure StoreExisting(const Key: K; const Value: V); virtual; abstract;
     // Hands out the stored pair, so the caller decides when the stored key is released.
     function TryDetach(const Key: K; out Pair: TPair<K, V>): Boolean; virtual; abstract;
-    // Removes the pairs that still have the same value and returns them.
-    function DetachUnchanged(const Pairs: TArray<TPair<K, V>>): TArray<TPair<K, V>>; virtual;
+    // Moves the pairs that still have the same value to Detached. That also holds them when a comparer raises halfway.
+    procedure DetachUnchanged(const Pairs: TArray<TPair<K, V>>; const Detached: TList<TPair<K, V>>); virtual;
 
     function EqualityComparer: IEqualityComparer<TPair<K, V>>; override;
 
@@ -77,6 +86,7 @@ type
     function Remove(const Key: K): Boolean;
     function RemoveAll(const Predicate: TPredicate<TPair<K, V>>): Integer;
     function TryExtract(const Key: K; out Value: V): Boolean;
+    function ExtractAll: TArray<TPair<K, V>>; override;
     procedure Clear;
 
     function AsReadOnly: IReadOnlyDictionary<K, V>;
@@ -99,7 +109,7 @@ type
     function ItemCount: Integer; override;
 
   public
-    // A nil comparer means TEqualityComparer<K>.Default. Only objects can be owned.
+    // A nil comparer means the default one. Only objects can be owned.
     constructor Create(const OwnsValues: Boolean; const Comparer: IEqualityComparer<K>);
     destructor Destroy; override;
   end;
@@ -107,25 +117,35 @@ type
 implementation
 
 uses
+  Collections4D.DefaultEqualityComparer,
   Collections4D.Exceptions,
   Collections4D.IdentityComparer,
   Collections4D.PairComparer,
+  Collections4D.Query,
   Collections4D.ReadOnly;
 
 { TBaseKeyedCollection<K, V> }
 
+class function TBaseKeyedCollection<K, V>.ReadValues(const Pairs: TArray<TPair<K, V>>): TArray<V>;
+begin
+  SetLength(Result, Length(Pairs));
+  for var Index: Integer := 0 to High(Pairs) do
+  begin
+    Result[Index] := Pairs[Index].Value;
+  end;
+end;
+
 constructor TBaseKeyedCollection<K, V>.Create(const OwnsValues: Boolean; const PairComparer: IEqualityComparer<TPair<K, V>>);
 begin
   inherited Create;
-  FOwnsValues   := OwnsValues;
+  FOwned        := TOwnedValues<V>.Create(OwnsValues, CriticalSection);
   FPairComparer := PairComparer;
   FIdentity     := TIdentityComparer<V>.Create;
-  FPinnedValues := TPinnedValues<V>.Create;
 end;
 
 destructor TBaseKeyedCollection<K, V>.Destroy;
 begin
-  FPinnedValues.Free;
+  FOwned.Free;
   inherited Destroy;
 end;
 
@@ -138,21 +158,19 @@ end;
 
 function TBaseKeyedCollection<K, V>.Contains(const Value: TPair<K, V>): Boolean;
 begin
-  var Stored: V;
-  var Found: Boolean;
+  // Compares inside the lock: outside it another thread could free the stored value while the comparer reads it.
   Lock;
   try
-    Found := TryFind(Value.Key, Stored);
+    var Stored: V;
+    if not TryFind(Value.Key, Stored) then
+      Exit(False);
+
+    // The key matches already; the pair comparer now decides on the value, as it does in a query.
+    const StoredPair = TPair<K, V>.Create(Value.Key, Stored);
+    Result := FPairComparer.Equals(StoredPair, Value);
   finally
     Unlock;
   end;
-
-  if not Found then
-    Exit(False);
-
-  // The key matches already; the pair comparer now decides on the value, as it does in a query.
-  const StoredPair = TPair<K, V>.Create(Value.Key, Stored);
-  Result := FPairComparer.Equals(StoredPair, Value);
 end;
 
 function TBaseKeyedCollection<K, V>.TryGetValue(const Key: K; out Value: V): Boolean;
@@ -187,11 +205,7 @@ end;
 function TBaseKeyedCollection<K, V>.Values: TArray<V>;
 begin
   const Pairs = ToArray;
-  SetLength(Result, Length(Pairs));
-  for var Index: Integer := 0 to High(Pairs) do
-  begin
-    Result[Index] := Pairs[Index].Value;
-  end;
+  Result := ReadValues(Pairs);
 end;
 
 procedure TBaseKeyedCollection<K, V>.Add(const Key: K; const Value: V);
@@ -241,21 +255,12 @@ begin
     Exit(Stored);
 
   const Created = Factory(Key);
-
-  var IsStoredMeanwhile: Boolean;
-  Lock;
   try
-    IsStoredMeanwhile := TryFind(Key, Stored);
-    if not IsStoredMeanwhile then
-    begin
-      Store(Key, Created, False);
-    end;
-  finally
-    Unlock;
+    Stored := StoreCreated(Key, Created);
+  except
+    ReleaseUnstored(Created);
+    raise;
   end;
-
-  if not IsStoredMeanwhile then
-    Exit(Created);
 
   if not IsSameInstance<V>(Stored, Created) then
   begin
@@ -264,17 +269,46 @@ begin
   Result := Stored;
 end;
 
-function TBaseKeyedCollection<K, V>.AddOrUpdate(const Key: K; const NewValue: V; const Update: TFunc<V, V>): V;
+function TBaseKeyedCollection<K, V>.StoreCreated(const Key: K; const Created: V): V;
 begin
+  var Current: V;
+  Lock;
+  try
+    const IsStoredMeanwhile = TryFind(Key, Current);
+    if not IsStoredMeanwhile then
+    begin
+      Store(Key, Created, False);
+      Current := Created;
+    end;
+  finally
+    Unlock;
+  end;
+
+  Result := Current;
+end;
+
+function TBaseKeyedCollection<K, V>.AddOrUpdate(const Key: K; const NewValue: V; const Update: TFunc<V, V>): V;
+const
+  MaxAttemptCount = 1000;
+begin
+  // The caller can pass the object that is stored already. The dictionary owns it then, so it is not freed here.
+  const IsOwnedAlready = IsOwnedUnder(Key, NewValue);
+
   var Stored := Default(V);
   try
-    var IsStored: Boolean;
-    repeat
-      IsStored := TryAddOrUpdate(Key, NewValue, Update, Stored);
-    until IsStored;
+    var AttemptCount := 1;
+    while not TryAddOrUpdate(Key, NewValue, not IsOwnedAlready, Update, Stored) do
+    begin
+      const IsLastAttempt = (AttemptCount = MaxAttemptCount);
+      if IsLastAttempt then
+        raise EUpdateConflict.CreateFmt(UpdateConflictMessage, [AttemptCount]);
+
+      Inc(AttemptCount);
+    end;
   finally
     // Also reached when Update raised.
-    if not IsSameInstance<V>(NewValue, Stored) then
+    const IsUnused = not (IsOwnedAlready or IsSameInstance<V>(NewValue, Stored));
+    if IsUnused then
     begin
       ReleaseValue(NewValue);
     end;
@@ -283,44 +317,46 @@ begin
   Result := Stored;
 end;
 
-function TBaseKeyedCollection<K, V>.TryAddOrUpdate(const Key: K; const NewValue: V; const Update: TFunc<V, V>; out Stored: V): Boolean;
+function TBaseKeyedCollection<K, V>.IsOwnedUnder(const Key: K; const Value: V): Boolean;
+begin
+  const IsObject = FOwned.IsOwning and not IsSameInstance<V>(Value, Default(V));
+  if not IsObject then
+    Exit(False);
+
+  var Stored: V;
+  Result := TryGetValue(Key, Stored) and IsSameInstance<V>(Stored, Value);
+end;
+
+function TBaseKeyedCollection<K, V>.TryAddOrUpdate(const Key: K; const NewValue: V; const CanStoreNewValue: Boolean; const Update: TFunc<V, V>; out Stored: V): Boolean;
 begin
   Stored := Default(V);
 
   var Seen: V;
   var SeenStoreCount: Int64;
   const WasPresent = TryPin(Key, Seen, SeenStoreCount);
-  if not WasPresent then
+  if WasPresent then
   begin
-    Result := TryStoreUnchanged(Key, False, Seen, SeenStoreCount, NewValue);
-    if Result then
-    begin
-      Stored := NewValue;
+    try
+      const Updated = Update(Seen);
+      Result := TryStoreUpdated(Key, NewValue, Seen, SeenStoreCount, Updated);
+      if Result then
+      begin
+        Stored := Updated;
+      end;
+    finally
+      FOwned.Unpin([Seen]);
     end;
     Exit;
   end;
 
-  try
-    const Updated = Update(Seen);
-    Result := TryStoreUnchanged(Key, True, Seen, SeenStoreCount, Updated);
-    if Result then
-    begin
-      Stored := Updated;
-    end;
+  // Whoever removed the key also freed or took over the object, so it cannot be stored again.
+  if not CanStoreNewValue then
+    raise EKeyNotFound.Create(KeyNotFoundMessage);
 
-    const IsSameObject = IsSameInstance<V>(Seen, Updated);
-    const IsReplaced = Result and not IsSameObject;
-    const IsSurplus = not (Result or IsSameObject or IsSameInstance<V>(NewValue, Updated));
-    if IsReplaced then
-    begin
-      ReleaseValue(Seen);
-    end;
-    if IsSurplus then
-    begin
-      ReleaseValue(Updated);
-    end;
-  finally
-    Unpin(Seen);
+  Result := TryStoreUnchanged(Key, False, Seen, SeenStoreCount, NewValue);
+  if Result then
+  begin
+    Stored := NewValue;
   end;
 end;
 
@@ -330,31 +366,39 @@ begin
   try
     Result     := TryFind(Key, Value);
     StoreCount := FStoreCount;
-    if Result and FOwnsValues then
+    if Result then
     begin
-      FPinnedValues.Pin(Value);
+      FOwned.Pin([Value]);
     end;
   finally
     Unlock;
   end;
 end;
 
-procedure TBaseKeyedCollection<K, V>.Unpin(const Value: V);
+function TBaseKeyedCollection<K, V>.TryStoreUpdated(const Key: K; const NewValue: V; const Seen: V; const SeenStoreCount: Int64; const Updated: V): Boolean;
 begin
-  if not FOwnsValues then
-    Exit;
-
-  var MustFree: Boolean;
-  Lock;
+  const IsSeen = IsSameInstance<V>(Seen, Updated);
+  const IsCreated = not (IsSeen or IsSameInstance<V>(NewValue, Updated));
   try
-    MustFree := FPinnedValues.Unpin(Value);
-  finally
-    Unlock;
+    Result := TryStoreUnchanged(Key, True, Seen, SeenStoreCount, Updated);
+  except
+    if IsCreated then
+    begin
+      ReleaseUnstored(Updated);
+    end;
+    raise;
   end;
 
-  if MustFree then
+  const IsReplaced = Result and not IsSeen;
+  if IsReplaced then
   begin
-    ReleaseInstances<V>([Value]);
+    ReleaseValue(Seen);
+  end;
+
+  const IsSurplus = IsCreated and not Result;
+  if IsSurplus then
+  begin
+    ReleaseValue(Updated);
   end;
 end;
 
@@ -385,6 +429,7 @@ begin
   end
   else
   begin
+    GuardRoom(1);
     StoreNew(Key, Value);
   end;
 end;
@@ -407,37 +452,66 @@ end;
 
 function TBaseKeyedCollection<K, V>.RemoveAll(const Predicate: TPredicate<TPair<K, V>>): Integer;
 begin
-  const Pairs = Query;
-  const Matches = Pairs.Where(Predicate);
-  const Unwanted = Matches.ToArray;
+  const Pairs = TakePinnedSnapshot;
+  try
+    const Candidates = TQuery<TPair<K, V>>.Create(Pairs);
+    const Matches = Candidates.Where(Predicate);
+    const Unwanted = Matches.ToArray;
+    Result := RemoveUnchanged(Unwanted);
+  finally
+    const PinnedValues = ReadValues(Pairs);
+    FOwned.Unpin(PinnedValues);
+  end;
+end;
 
-  var Removed: TArray<TPair<K, V>>;
+function TBaseKeyedCollection<K, V>.TakePinnedSnapshot: TArray<TPair<K, V>>;
+begin
   Lock;
   try
-    Removed := DetachUnchanged(Unwanted);
+    Result := Snapshot;
+    const Pinned = ReadValues(Result);
+    FOwned.Pin(Pinned);
   finally
     Unlock;
   end;
-
-  ReleasePairs(Removed);
-  Result := Integer(Length(Removed));
 end;
 
-function TBaseKeyedCollection<K, V>.DetachUnchanged(const Pairs: TArray<TPair<K, V>>): TArray<TPair<K, V>>;
+function TBaseKeyedCollection<K, V>.RemoveUnchanged(const Pairs: TArray<TPair<K, V>>): Integer;
 begin
-  SetLength(Result, Length(Pairs));
-  var DetachedCount := 0;
+  const Removed = TList<TPair<K, V>>.Create;
+  try
+    try
+      Lock;
+      try
+        DetachUnchanged(Pairs, Removed);
+      finally
+        Unlock;
+      end;
+    finally
+      const RemovedValues = ReadValues(Removed.ToArray);
+      FOwned.Release(RemovedValues);
+    end;
+    Result := Integer(Removed.Count);
+  finally
+    Removed.Free;
+  end;
+end;
+
+procedure TBaseKeyedCollection<K, V>.DetachUnchanged(const Pairs: TArray<TPair<K, V>>; const Detached: TList<TPair<K, V>>);
+begin
   for var Pair in Pairs do
   begin
     var Current: V;
     const IsUnchanged = TryFind(Pair.Key, Current) and FIdentity.Equals(Current, Pair.Value);
-    if IsUnchanged then
+    if not IsUnchanged then
+      Continue;
+
+    var Removed: TPair<K, V>;
+    if TryDetach(Pair.Key, Removed) then
     begin
-      TryDetach(Pair.Key, Result[DetachedCount]);
-      Inc(DetachedCount);
+      Detached.Add(Removed);
     end;
   end;
-  SetLength(Result, DetachedCount);
 end;
 
 function TBaseKeyedCollection<K, V>.TryExtract(const Key: K; out Value: V): Boolean;
@@ -450,13 +524,26 @@ begin
     Unlock;
   end;
 
+  if Result then
+  begin
+    FOwned.AwaitUnused([Extracted.Value]);
+  end;
   Value := Extracted.Value;
+end;
+
+function TBaseKeyedCollection<K, V>.ExtractAll: TArray<TPair<K, V>>;
+begin
+  const Extracted = TakeAll;
+  const ExtractedValues = ReadValues(Extracted);
+  FOwned.AwaitUnused(ExtractedValues);
+  Result := Extracted;
 end;
 
 procedure TBaseKeyedCollection<K, V>.Clear;
 begin
-  const Discarded = ExtractAll;
-  ReleasePairs(Discarded);
+  const Discarded = TakeAll;
+  const DiscardedValues = ReadValues(Discarded);
+  FOwned.Release(DiscardedValues);
 end;
 
 function TBaseKeyedCollection<K, V>.AsReadOnly: IReadOnlyDictionary<K, V>;
@@ -480,40 +567,30 @@ begin
   AddOrSet(Key, Value);
 end;
 
-procedure TBaseKeyedCollection<K, V>.ReleaseValue(const Value: V);
+procedure TBaseKeyedCollection<K, V>.ReleaseUnstored(const Value: V);
 begin
-  if not FOwnsValues then
-    Exit;
-
-  var IsInUse: Boolean;
-  Lock;
-  try
-    IsInUse := FPinnedValues.TryOrphan(Value);
-  finally
-    Unlock;
-  end;
-
-  if not IsInUse then
+  for var Stored in Values do
   begin
-    ReleaseInstances<V>([Value]);
+    if IsSameInstance<V>(Stored, Value) then
+      Exit;
   end;
+
+  ReleaseValue(Value);
 end;
 
-procedure TBaseKeyedCollection<K, V>.ReleasePairs(const Pairs: TArray<TPair<K, V>>);
+procedure TBaseKeyedCollection<K, V>.ReleaseValue(const Value: V);
 begin
-  for var Pair in Pairs do
-  begin
-    ReleaseValue(Pair.Value);
-  end;
+  FOwned.Release([Value]);
 end;
 
 { TInterfacedDictionary<K, V> }
 
 constructor TInterfacedDictionary<K, V>.Create(const OwnsValues: Boolean; const Comparer: IEqualityComparer<K>);
 begin
-  const PairComparer: IEqualityComparer<TPair<K, V>> = TPairComparer<K, V>.Create(Comparer);
+  const KeyComparer = TDefaultEqualityComparer<K>.Resolve(Comparer);
+  const PairComparer: IEqualityComparer<TPair<K, V>> = TPairComparer<K, V>.Create(KeyComparer);
   inherited Create(OwnsValues, PairComparer);
-  FItems := TDictionary<K, TPair<K, V>>.Create(Comparer);
+  FItems := TDictionary<K, TPair<K, V>>.Create(KeyComparer);
 end;
 
 destructor TInterfacedDictionary<K, V>.Destroy;

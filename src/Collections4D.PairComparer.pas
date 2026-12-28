@@ -16,7 +16,7 @@ type
 
   public
     constructor Create; overload;
-    // A nil comparer means TEqualityComparer<K>.Default.
+    // A nil comparer means the default one.
     constructor Create(const KeyComparer: IEqualityComparer<K>); overload;
     // Keys are equal when they have the same place in the sort order.
     constructor CreateOrdered(const KeyOrder: IComparer<K>);
@@ -27,22 +27,22 @@ type
 
 implementation
 
+uses
+  Collections4D.DefaultEqualityComparer,
+  Collections4D.Hashing;
+
 { TPairComparer<K, V> }
 
 constructor TPairComparer<K, V>.Create;
 begin
-  Create(TEqualityComparer<K>.Default);
+  Create(nil);
 end;
 
 constructor TPairComparer<K, V>.Create(const KeyComparer: IEqualityComparer<K>);
 begin
   inherited Create;
-  FKeys   := KeyComparer;
-  FValues := TEqualityComparer<V>.Default;
-  if not Assigned(FKeys) then
-  begin
-    FKeys := TEqualityComparer<K>.Default;
-  end;
+  FKeys   := TDefaultEqualityComparer<K>.Resolve(KeyComparer);
+  FValues := TDefaultEqualityComparer<V>.Resolve(nil);
 end;
 
 constructor TPairComparer<K, V>.CreateOrdered(const KeyOrder: IComparer<K>);
@@ -69,7 +69,7 @@ function TPairComparer<K, V>.GetHashCode(const Value: TPair<K, V>): Integer;
 begin
   const KeyHash = FKeys.GetHashCode(Value.Key);
   const ValueHash = FValues.GetHashCode(Value.Value);
-  Result := KeyHash xor ValueHash;
+  Result := TKeyedHash.Combine(KeyHash, ValueHash);
 end;
 
 end.

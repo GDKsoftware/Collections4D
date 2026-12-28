@@ -3,31 +3,37 @@ unit Collections4D.PinnedValues;
 interface
 
 uses
+  System.Classes,
   System.Generics.Collections;
 
 type
-  // Remembers which owned values are in use outside the lock, so that they are freed only afterwards.
-  // Without this an object made meanwhile could get the address of a freed one and be taken for it.
+  // Remembers which owned values are in use outside the lock, and by which threads.
   // Has no lock of its own: every method is called inside the lock of the collection.
   TPinnedValues<V> = class
   private type
     TPin = record
-      UserCount: Integer;
+      // A thread occurs once for every time that it uses the value.
+      Users: TArray<TThreadID>;
       IsOrphaned: Boolean;
     end;
 
   private
     FPins: TDictionary<V, TPin>;
 
+    function GetIsEmpty: Boolean;
+
   public
     constructor Create;
     destructor Destroy; override;
 
-    procedure Pin(const Value: V);
+    procedure Pin(const Value: V; const User: TThreadID);
     // True when the last user is gone and the caller has to free the value.
-    function Unpin(const Value: V): Boolean;
+    function Unpin(const Value: V; const User: TThreadID): Boolean;
     // True when the value is in use; the last user frees it then. False when the caller can free it.
     function TryOrphan(const Value: V): Boolean;
+    function IsUsedByOthers(const Value: V; const User: TThreadID): Boolean;
+
+    property IsEmpty: Boolean read GetIsEmpty;
   end;
 
 implementation
@@ -51,7 +57,7 @@ begin
   inherited Destroy;
 end;
 
-procedure TPinnedValues<V>.Pin(const Value: V);
+procedure TPinnedValues<V>.Pin(const Value: V; const User: TThreadID);
 begin
   var Current: TPin;
   if not FPins.TryGetValue(Value, Current) then
@@ -59,16 +65,17 @@ begin
     Current := Default(TPin);
   end;
 
-  Inc(Current.UserCount);
+  Current.Users := Current.Users + [User];
   FPins.AddOrSetValue(Value, Current);
 end;
 
-function TPinnedValues<V>.Unpin(const Value: V): Boolean;
+function TPinnedValues<V>.Unpin(const Value: V; const User: TThreadID): Boolean;
 begin
   var Current := FPins[Value];
-  Dec(Current.UserCount);
+  const Position = TArray.IndexOf<TThreadID>(Current.Users, User);
+  Delete(Current.Users, Position, 1);
 
-  const IsInUse = (Current.UserCount > 0);
+  const IsInUse = (Length(Current.Users) > 0);
   if IsInUse then
   begin
     FPins[Value] := Current;
@@ -88,6 +95,27 @@ begin
     Current.IsOrphaned := True;
     FPins[Value] := Current;
   end;
+end;
+
+function TPinnedValues<V>.IsUsedByOthers(const Value: V; const User: TThreadID): Boolean;
+begin
+  var Current: TPin;
+  if not FPins.TryGetValue(Value, Current) then
+    Exit(False);
+
+  for var CurrentUser in Current.Users do
+  begin
+    const IsOther = (CurrentUser <> User);
+    if IsOther then
+      Exit(True);
+  end;
+
+  Result := False;
+end;
+
+function TPinnedValues<V>.GetIsEmpty: Boolean;
+begin
+  Result := (FPins.Count = 0);
 end;
 
 end.

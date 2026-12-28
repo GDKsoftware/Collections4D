@@ -129,11 +129,40 @@ type
     procedure AddOrUpdate_ManyThreadsOwned_FreesEachOnce;
     [Test]
     procedure AddOrSet_ManyThreadsOwned_FreesEachOnce;
+    [Test]
+    procedure GetOrAdd_FactoryStoresItself_KeepsIt;
+    [Test]
+    procedure AddOrUpdate_NewValueStoredAlready_FreesItOnce;
+    [Test]
+    procedure AddOrUpdate_NewValueStoredAlreadyAndUpdateRaises_KeepsIt;
+    [Test]
+    procedure AddOrUpdate_NewValueStoredAlreadyAndRemovedMeanwhile_RaisesKeyNotFound;
+    [Test]
+    procedure AddOrUpdate_UpdateChangesOwnKey_RaisesUpdateConflict;
+    [Test]
+    procedure TryExtract_ValueInUseByOtherThread_WaitsForUpdate;
+    [Test]
+    procedure ExtractAll_ValueInUseByOtherThread_WaitsForPredicate;
+    [Test]
+    procedure TryExtract_InsideOwnUpdate_HandsItOver;
+    [Test]
+    procedure RemoveAll_ValueRemovedMeanwhile_KeepsItAliveForPredicate;
+    [Test]
+    procedure Clear_DestructorRaises_FreesOthers;
+    [Test]
+    procedure Contains_OtherThreadRemovesPair_WaitsForComparison;
   end;
 
   [TestFixture]
   [Category('Collections4D.Dictionary')]
   TDictionaryTests = class(TDictionaryContractTests)
+  private
+    // The comparer raises from the moment that this is True.
+    FIsFailing: Boolean;
+
+    // A separate method: a comparer made next to a closure that captures it would keep itself alive.
+    function CreateFailingComparer: IEqualityComparer<Integer>;
+
   protected
     function CreateNumbers: IDictionary<Integer, string>; override;
     function CreateTexts: IDictionary<string, string>; override;
@@ -146,6 +175,12 @@ type
   public
     [Test]
     procedure NewObjectDictionary_Comparer_IsUsed;
+    [Test]
+    procedure GetOrAdd_ComparerRaises_FreesCreatedObject;
+    [Test]
+    procedure AddOrUpdate_ComparerRaises_FreesUpdatedObject;
+    [Test]
+    procedure Items_NaNKey_IsFound;
   end;
 
   [TestFixture]
@@ -1060,6 +1095,244 @@ begin
   end;
 end;
 
+procedure TDictionaryContractTests.GetOrAdd_FactoryStoresItself_KeepsIt;
+begin
+  const Objects = CreateObjects;
+
+  const Stored = Objects.GetOrAdd(1,
+    function(Key: Integer): TTrackedObject
+    begin
+      Result := TTrackedObject.Create(@FDestroyedCount);
+      Objects.Add(Key, Result);
+    end);
+
+  Assert.IsTrue(Objects[1] = Stored);
+  Assert.AreEqual(0, FDestroyedCount);
+end;
+
+procedure TDictionaryContractTests.AddOrUpdate_NewValueStoredAlready_FreesItOnce;
+begin
+  const Objects = CreateObjects;
+  const Element = TTrackedObject.Create(@FDestroyedCount);
+  Objects.Add(1, Element);
+  const Replacement = TTrackedObject.Create(@FDestroyedCount);
+
+  Objects.AddOrUpdate(1, Element,
+    function(Current: TTrackedObject): TTrackedObject
+    begin
+      Result := Replacement;
+    end);
+
+  Assert.IsTrue(Objects[1] = Replacement);
+  Assert.AreEqual(1, FDestroyedCount);
+end;
+
+procedure TDictionaryContractTests.AddOrUpdate_NewValueStoredAlreadyAndUpdateRaises_KeepsIt;
+begin
+  const Objects = CreateObjects;
+  const Element = TTrackedObject.Create(@FDestroyedCount);
+  Objects.Add(1, Element);
+
+  Assert.WillRaise(
+    procedure
+    begin
+      Objects.AddOrUpdate(1, Element,
+        function(Current: TTrackedObject): TTrackedObject
+        begin
+          raise EInvalidOpException.Create('No update');
+        end);
+    end,
+    EInvalidOpException);
+
+  Assert.IsTrue(Objects[1] = Element);
+  Assert.AreEqual(0, FDestroyedCount);
+end;
+
+procedure TDictionaryContractTests.AddOrUpdate_NewValueStoredAlreadyAndRemovedMeanwhile_RaisesKeyNotFound;
+begin
+  const Objects = CreateObjects;
+  const Element = TTrackedObject.Create(@FDestroyedCount);
+  Objects.Add(1, Element);
+
+  Assert.WillRaise(
+    procedure
+    begin
+      Objects.AddOrUpdate(1, Element,
+        function(Current: TTrackedObject): TTrackedObject
+        begin
+          Objects.Remove(1);
+          Result := Current;
+        end);
+    end,
+    EKeyNotFound);
+
+  Assert.IsTrue(Objects.IsEmpty);
+  Assert.AreEqual(1, FDestroyedCount);
+end;
+
+procedure TDictionaryContractTests.AddOrUpdate_UpdateChangesOwnKey_RaisesUpdateConflict;
+begin
+  const Counters = CreateCounters;
+  Counters.Add(1, 0);
+
+  Assert.WillRaise(
+    procedure
+    begin
+      Counters.AddOrUpdate(1, 0,
+        function(Current: Integer): Integer
+        begin
+          Counters[1] := Current + 1;
+          Result := 0;
+        end);
+    end,
+    EUpdateConflict);
+
+  Assert.AreEqual(1, Counters.Count);
+end;
+
+procedure TDictionaryContractTests.TryExtract_ValueInUseByOtherThread_WaitsForUpdate;
+begin
+  const Objects = CreateObjects;
+  Objects.Add(1, TTrackedObject.Create(@FDestroyedCount));
+  var Extractor: TBackgroundWork := nil;
+  var IsExtractorBlocked := False;
+  var DestroyedInside := -1;
+
+  Objects.AddOrUpdate(1, nil,
+    function(Current: TTrackedObject): TTrackedObject
+    begin
+      if not Assigned(Extractor) then
+      begin
+        Extractor := TBackgroundWork.Create(
+          procedure
+          begin
+            var Extracted: TTrackedObject;
+            Objects.TryExtract(1, Extracted);
+            Extracted.Free;
+          end);
+        IsExtractorBlocked := Extractor.IsBlocked;
+        DestroyedInside := FDestroyedCount;
+      end;
+      Result := Current;
+    end);
+  Extractor.Free;
+
+  Assert.IsTrue(IsExtractorBlocked);
+  Assert.AreEqual(0, DestroyedInside);
+  Assert.AreEqual(1, FDestroyedCount);
+end;
+
+procedure TDictionaryContractTests.ExtractAll_ValueInUseByOtherThread_WaitsForPredicate;
+begin
+  const Objects = CreateObjects;
+  Objects.Add(1, TTrackedObject.Create(@FDestroyedCount));
+  var Extractor: TBackgroundWork := nil;
+  var IsExtractorBlocked := False;
+
+  const RemovedCount = Objects.RemoveAll(
+    function(Pair: TPair<Integer, TTrackedObject>): Boolean
+    begin
+      Extractor := TBackgroundWork.Create(
+        procedure
+        begin
+          for var Extracted in Objects.ExtractAll do
+          begin
+            Extracted.Value.Free;
+          end;
+        end);
+      IsExtractorBlocked := Extractor.IsBlocked;
+      Result := True;
+    end);
+  Extractor.Free;
+
+  Assert.IsTrue(IsExtractorBlocked);
+  Assert.AreEqual(0, RemovedCount);
+  Assert.AreEqual(1, FDestroyedCount);
+end;
+
+procedure TDictionaryContractTests.TryExtract_InsideOwnUpdate_HandsItOver;
+begin
+  const Objects = CreateObjects;
+  const Element = TTrackedObject.Create(@FDestroyedCount);
+  Objects.Add(1, Element);
+  var Extracted: TTrackedObject := nil;
+
+  Objects.AddOrUpdate(1, nil,
+    function(Current: TTrackedObject): TTrackedObject
+    begin
+      Objects.TryExtract(1, Extracted);
+      Result := Current;
+    end);
+
+  Assert.IsTrue(Extracted = Element);
+  Assert.AreEqual(0, FDestroyedCount);
+  Element.Free;
+end;
+
+procedure TDictionaryContractTests.RemoveAll_ValueRemovedMeanwhile_KeepsItAliveForPredicate;
+begin
+  const Objects = CreateObjects;
+  Objects.Add(1, TTrackedObject.Create(@FDestroyedCount));
+  Objects.Add(2, TTrackedObject.Create(@FDestroyedCount));
+  var DestroyedInside := 0;
+
+  const RemovedCount = Objects.RemoveAll(
+    function(Pair: TPair<Integer, TTrackedObject>): Boolean
+    begin
+      Objects.Clear;
+      Inc(DestroyedInside, FDestroyedCount);
+      Result := True;
+    end);
+
+  Assert.AreEqual(0, RemovedCount);
+  Assert.AreEqual(0, DestroyedInside);
+  Assert.AreEqual(2, FDestroyedCount);
+end;
+
+procedure TDictionaryContractTests.Clear_DestructorRaises_FreesOthers;
+begin
+  const Objects = CreateObjects;
+  Objects.Add(1, TRaisingObject.Create(@FDestroyedCount));
+  Objects.Add(2, TTrackedObject.Create(@FDestroyedCount));
+  Objects.Add(3, TRaisingObject.Create(@FDestroyedCount));
+
+  Assert.WillRaise(
+    procedure
+    begin
+      Objects.Clear;
+    end,
+    EDestruction);
+
+  Assert.IsTrue(Objects.IsEmpty);
+  Assert.AreEqual(3, FDestroyedCount);
+end;
+
+procedure TDictionaryContractTests.Contains_OtherThreadRemovesPair_WaitsForComparison;
+begin
+  const Objects = CreateObjects;
+  const Element = TComparedObject.Create(@FDestroyedCount);
+  Objects.Add(1, Element);
+  var Remover: TBackgroundWork := nil;
+  var IsRemoverBlocked := False;
+  Element.OnCompare :=
+    procedure
+    begin
+      Remover := TBackgroundWork.Create(
+        procedure
+        begin
+          Objects.Remove(1);
+        end);
+      IsRemoverBlocked := Remover.IsBlocked;
+    end;
+
+  const IsFound = Objects.Contains(TPair<Integer, TTrackedObject>.Create(1, Element));
+  Remover.Free;
+
+  Assert.IsTrue(IsFound);
+  Assert.IsTrue(IsRemoverBlocked);
+  Assert.AreEqual(1, FDestroyedCount);
+end;
+
 { TDictionaryTests }
 
 function TDictionaryTests.CreateNumbers: IDictionary<Integer, string>;
@@ -1115,12 +1388,82 @@ begin
   Result := TCollections.NewDictionary<IInterface, Integer>(AllEqual);
 end;
 
+function TDictionaryTests.CreateFailingComparer: IEqualityComparer<Integer>;
+begin
+  Result := TEqualityComparer<Integer>.Construct(
+    function(const Left, Right: Integer): Boolean
+    begin
+      Result := (Left = Right);
+    end,
+    function(const Value: Integer): Integer
+    begin
+      if FIsFailing then
+        raise EInvalidOpException.Create('No hash');
+      Result := Value;
+    end);
+end;
+
 procedure TDictionaryTests.NewObjectDictionary_Comparer_IsUsed;
 begin
   const Objects = TCollections.NewObjectDictionary<string, TObject>(TIStringComparer.Ordinal);
   Objects.Add('Alpha', TObject.Create);
 
   Assert.IsTrue(Objects.ContainsKey('ALPHA'));
+end;
+
+procedure TDictionaryTests.GetOrAdd_ComparerRaises_FreesCreatedObject;
+begin
+  FIsFailing := False;
+  const Objects = TCollections.NewObjectDictionary<Integer, TTrackedObject>(CreateFailingComparer);
+  var DestroyedCount := 0;
+
+  Assert.WillRaise(
+    procedure
+    begin
+      Objects.GetOrAdd(1,
+        function(Key: Integer): TTrackedObject
+        begin
+          FIsFailing := True;
+          Result := TTrackedObject.Create(@DestroyedCount);
+        end);
+    end,
+    EInvalidOpException);
+
+  Assert.AreEqual(1, DestroyedCount);
+end;
+
+procedure TDictionaryTests.AddOrUpdate_ComparerRaises_FreesUpdatedObject;
+begin
+  FIsFailing := False;
+  const Objects = TCollections.NewObjectDictionary<Integer, TTrackedObject>(CreateFailingComparer);
+  var DestroyedCount := 0;
+  Objects.Add(1, TTrackedObject.Create(@DestroyedCount));
+
+  Assert.WillRaise(
+    procedure
+    begin
+      Objects.AddOrUpdate(1, nil,
+        function(Current: TTrackedObject): TTrackedObject
+        begin
+          FIsFailing := True;
+          Result := TTrackedObject.Create(@DestroyedCount);
+        end);
+    end,
+    EInvalidOpException);
+
+  Assert.AreEqual(1, DestroyedCount);
+  Assert.AreEqual(1, Objects.Count);
+end;
+
+procedure TDictionaryTests.Items_NaNKey_IsFound;
+begin
+  const Texts = TCollections.NewDictionary<Double, string>;
+
+  Texts[Double.NaN] := 'first';
+  Texts[Double.NaN] := 'second';
+
+  Assert.AreEqual(1, Texts.Count);
+  Assert.AreEqual('second', Texts[Double.NaN]);
 end;
 
 { TToDictionaryTests }

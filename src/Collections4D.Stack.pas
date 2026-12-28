@@ -24,6 +24,7 @@ type
     // Only objects can be owned.
     constructor Create(const OwnsObjects: Boolean);
     destructor Destroy; override;
+    procedure BeforeDestruction; override;
 
     procedure Push(const Value: T);
 
@@ -39,7 +40,8 @@ type
 implementation
 
 uses
-  Collections4D.Exceptions;
+  Collections4D.Exceptions,
+  Collections4D.OwnedValues;
 
 { TInterfacedStack<T> }
 
@@ -52,15 +54,22 @@ end;
 
 destructor TInterfacedStack<T>.Destroy;
 begin
-  ReleaseOwned(FItems.ToArray);
   FItems.Free;
   inherited Destroy;
+end;
+
+// Runs before any destructor, and not when the constructor failed.
+procedure TInterfacedStack<T>.BeforeDestruction;
+begin
+  inherited BeforeDestruction;
+  Clear;
 end;
 
 procedure TInterfacedStack<T>.Push(const Value: T);
 begin
   Lock;
   try
+    GuardRoom(1);
     FItems.Push(Value);
   finally
     Unlock;
@@ -117,7 +126,7 @@ end;
 
 procedure TInterfacedStack<T>.Clear;
 begin
-  const Discarded = ExtractAll;
+  const Discarded = TakeAll;
   ReleaseOwned(Discarded);
 end;
 
@@ -125,7 +134,7 @@ procedure TInterfacedStack<T>.ReleaseOwned(const Items: TArray<T>);
 begin
   if FOwnsObjects then
   begin
-    ReleaseItems(Items);
+    TOwnedValues<T>.FreeInstances(Items);
   end;
 end;
 

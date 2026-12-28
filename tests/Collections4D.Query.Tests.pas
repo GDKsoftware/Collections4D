@@ -143,6 +143,10 @@ type
     procedure ToMultiMap_Key_GroupsInOrder;
     [Test]
     procedure ToMultiMap_Comparer_IsUsed;
+    [Test]
+    procedure Contains_NaN_IsFound;
+    [Test]
+    procedure Ordered_NaN_ComesFirst;
   end;
 
 implementation
@@ -749,6 +753,23 @@ begin
     TIStringComparer.Ordinal);
 
   Assert.AreEqual<NativeInt>(2, Length(Actual['Bob']));
+end;
+
+procedure TQueryTests.Contains_NaN_IsFound;
+begin
+  const Items = TQuery.From<Double>([1, Double.NaN]);
+
+  Assert.IsTrue(Items.Contains(Double.NaN));
+  Assert.AreEqual(2, Items.Union(Items).Count);
+end;
+
+procedure TQueryTests.Ordered_NaN_ComesFirst;
+begin
+  const Sorted = TQuery.From<Double>([3, Double.NaN, 1, 2]).Ordered;
+
+  Assert.IsTrue(Sorted.First.IsNan);
+  Assert.AreEqual<Double>(1, Sorted.ElementAt(1));
+  Assert.AreEqual<Double>(3, Sorted.Last);
 end;
 
 end.

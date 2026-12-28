@@ -7,6 +7,7 @@ uses
   System.Generics.Defaults,
   System.Generics.Collections,
   Collections4D.Interfaces,
+  Collections4D.OwnedValues,
   Collections4D.Collection.Base;
 
 type
@@ -17,23 +18,29 @@ type
   private
     FItems: TList<T>;
     FComparer: IEqualityComparer<T>;
-    FOwnsObjects: Boolean;
+    FOwned: TOwnedValues<T>;
 
     function GetItem(const Index: Integer): T;
 
     // Called inside the lock.
     procedure GuardIndex(const Index: Integer);
 
+    // Returns the items, which the current thread then uses until it unpins them.
+    function TakePinnedSnapshot: TArray<T>;
     // Removes every item once for each time that it occurs in Unwanted, and returns the removed items.
     function DetachUnwanted(const Unwanted: TArray<T>): TArray<T>;
+    // Called inside the lock. For every item whether it has to be removed.
+    function MarkUnwanted(const Quota: TDictionary<T, Integer>): TArray<Boolean>;
     // How many times each value still has to be removed.
     function CreateQuota(const Unwanted: TArray<T>): TDictionary<T, Integer>;
 
   protected
-    // All three are called inside the lock.
+    // These are called inside the lock.
     function TryFindIndex(const Value: T; out Index: Integer): Boolean; virtual;
     function ItemAt(const Index: Integer): T;
     procedure InsertAt(const Index: Integer; const Value: T);
+    // Replaces all items, without freeing any.
+    procedure AdoptItems(const Items: TArray<T>);
 
     function IsEqual(const Left: T; const Right: T): Boolean;
     procedure ReleaseOwned(const Items: TArray<T>);
@@ -46,9 +53,10 @@ type
   public
     // Only objects can be owned.
     constructor Create(const OwnsObjects: Boolean); overload;
-    // A nil comparer means TEqualityComparer<T>.Default.
+    // A nil comparer means the default one.
     constructor Create(const OwnsObjects: Boolean; const Comparer: IEqualityComparer<T>); overload;
     destructor Destroy; override;
+    procedure BeforeDestruction; override;
 
     function Contains(const Value: T): Boolean; override;
     function IndexOf(const Value: T): Integer;
@@ -57,6 +65,7 @@ type
     procedure Delete(const Index: Integer);
     function RemoveAll(const Predicate: TPredicate<T>): Integer;
     function Extract(const Value: T): T;
+    function ExtractAll: TArray<T>; override;
     procedure Clear;
 
     function AsReadOnly: IReadOnlyList<T>;
@@ -78,34 +87,42 @@ type
 implementation
 
 uses
+  Collections4D.DefaultEqualityComparer,
+  Collections4D.DefaultOrder,
   Collections4D.Exceptions,
   Collections4D.IdentityComparer,
-  Collections4D.ReadOnly;
+  Collections4D.MarkedItems,
+  Collections4D.Query,
+  Collections4D.ReadOnly,
+  Collections4D.StableSort;
 
 { TBaseIndexedList<T> }
 
 constructor TBaseIndexedList<T>.Create(const OwnsObjects: Boolean);
 begin
-  Create(OwnsObjects, TEqualityComparer<T>.Default);
+  Create(OwnsObjects, nil);
 end;
 
 constructor TBaseIndexedList<T>.Create(const OwnsObjects: Boolean; const Comparer: IEqualityComparer<T>);
 begin
   inherited Create;
-  FItems       := TList<T>.Create;
-  FOwnsObjects := OwnsObjects;
-  FComparer    := Comparer;
-  if not Assigned(FComparer) then
-  begin
-    FComparer := TEqualityComparer<T>.Default;
-  end;
+  FItems    := TList<T>.Create;
+  FOwned    := TOwnedValues<T>.Create(OwnsObjects, CriticalSection);
+  FComparer := TDefaultEqualityComparer<T>.Resolve(Comparer);
 end;
 
 destructor TBaseIndexedList<T>.Destroy;
 begin
-  ReleaseOwned(FItems.ToArray);
+  FOwned.Free;
   FItems.Free;
   inherited Destroy;
+end;
+
+// Runs before any destructor, and not when the constructor failed.
+procedure TBaseIndexedList<T>.BeforeDestruction;
+begin
+  inherited BeforeDestruction;
+  Clear;
 end;
 
 function TBaseIndexedList<T>.Contains(const Value: T): Boolean;
@@ -173,15 +190,31 @@ end;
 
 function TBaseIndexedList<T>.RemoveAll(const Predicate: TPredicate<T>): Integer;
 begin
-  const Items = Query;
-  const Matches = Items.Where(Predicate);
-  if Matches.IsEmpty then
-    Exit(0);
+  const Items = TakePinnedSnapshot;
+  try
+    const Candidates = TQuery<T>.Create(Items);
+    const Matches = Candidates.Where(Predicate);
+    if Matches.IsEmpty then
+      Exit(0);
 
-  const Unwanted = Matches.ToArray;
-  const Removed = DetachUnwanted(Unwanted);
-  ReleaseOwned(Removed);
-  Result := Integer(Length(Removed));
+    const Unwanted = Matches.ToArray;
+    const Removed = DetachUnwanted(Unwanted);
+    Result := Integer(Length(Removed));
+    ReleaseOwned(Removed);
+  finally
+    FOwned.Unpin(Items);
+  end;
+end;
+
+function TBaseIndexedList<T>.TakePinnedSnapshot: TArray<T>;
+begin
+  Lock;
+  try
+    Result := Snapshot;
+    FOwned.Pin(Result);
+  finally
+    Unlock;
+  end;
 end;
 
 // The list may have changed since Unwanted was read, so the items are looked up again.
@@ -189,32 +222,12 @@ function TBaseIndexedList<T>.DetachUnwanted(const Unwanted: TArray<T>): TArray<T
 begin
   // Holds the removed items until the lock is left.
   var Removed: TArray<T>;
-  SetLength(Removed, Length(Unwanted));
-  var RemovedCount := 0;
-
   const Quota = CreateQuota(Unwanted);
   try
     Lock;
     try
-      var KeptCount := 0;
-      for var Position := 0 to Integer(FItems.Count) - 1 do
-      begin
-        const Item = FItems[Position];
-        var Remaining: Integer;
-        const IsUnwanted = Quota.TryGetValue(Item, Remaining) and (Remaining > 0);
-        if IsUnwanted then
-        begin
-          Quota[Item] := Remaining - 1;
-          Removed[RemovedCount] := Item;
-          Inc(RemovedCount);
-        end
-        else
-        begin
-          FItems[KeptCount] := Item;
-          Inc(KeptCount);
-        end;
-      end;
-      FItems.Count := KeptCount;
+      const IsUnwanted = MarkUnwanted(Quota);
+      Removed := TMarkedItems<T>.Detach(FItems, IsUnwanted);
     finally
       Unlock;
     end;
@@ -222,8 +235,23 @@ begin
     Quota.Free;
   end;
 
-  SetLength(Removed, RemovedCount);
   Result := Removed;
+end;
+
+function TBaseIndexedList<T>.MarkUnwanted(const Quota: TDictionary<T, Integer>): TArray<Boolean>;
+begin
+  SetLength(Result, FItems.Count);
+  for var Position: Integer := 0 to High(Result) do
+  begin
+    const Item = FItems[Position];
+    var Remaining: Integer;
+    const IsUnwanted = Quota.TryGetValue(Item, Remaining) and (Remaining > 0);
+    if IsUnwanted then
+    begin
+      Quota[Item] := Remaining - 1;
+      Result[Position] := True;
+    end;
+  end;
 end;
 
 function TBaseIndexedList<T>.CreateQuota(const Unwanted: TArray<T>): TDictionary<T, Integer>;
@@ -267,12 +295,20 @@ begin
   if not Found then
     raise EKeyNotFound.Create(ItemNotFoundMessage);
 
+  FOwned.AwaitUnused([Extracted]);
+  Result := Extracted;
+end;
+
+function TBaseIndexedList<T>.ExtractAll: TArray<T>;
+begin
+  const Extracted = TakeAll;
+  FOwned.AwaitUnused(Extracted);
   Result := Extracted;
 end;
 
 procedure TBaseIndexedList<T>.Clear;
 begin
-  const Discarded = ExtractAll;
+  const Discarded = TakeAll;
   ReleaseOwned(Discarded);
 end;
 
@@ -340,10 +376,7 @@ end;
 
 procedure TBaseIndexedList<T>.ReleaseOwned(const Items: TArray<T>);
 begin
-  if FOwnsObjects then
-  begin
-    ReleaseItems(Items);
-  end;
+  FOwned.Release(Items);
 end;
 
 function TBaseIndexedList<T>.ItemAt(const Index: Integer): T;
@@ -353,7 +386,22 @@ end;
 
 procedure TBaseIndexedList<T>.InsertAt(const Index: Integer; const Value: T);
 begin
+  GuardRoom(1);
   FItems.Insert(Index, Value);
+end;
+
+procedure TBaseIndexedList<T>.AdoptItems(const Items: TArray<T>);
+begin
+  const Adopted = TList<T>.Create;
+  try
+    Adopted.AddRange(Items);
+  except
+    Adopted.Free;
+    raise;
+  end;
+
+  FItems.Free;
+  FItems := Adopted;
 end;
 
 function TBaseIndexedList<T>.IsEqual(const Left: T; const Right: T): Boolean;
@@ -367,6 +415,7 @@ function TInterfacedList<T>.Add(const Value: T): Integer;
 begin
   Lock;
   try
+    GuardRoom(1);
     Result := Integer(FItems.Add(Value));
   finally
     Unlock;
@@ -377,6 +426,7 @@ procedure TInterfacedList<T>.AddRange(const Values: TArray<T>);
 begin
   Lock;
   try
+    GuardRoom(Length(Values));
     FItems.AddRange(Values);
   finally
     Unlock;
@@ -392,7 +442,7 @@ begin
     begin
       GuardIndex(Index);
     end;
-    FItems.Insert(Index, Value);
+    InsertAt(Index, Value);
   finally
     Unlock;
   end;
@@ -400,20 +450,26 @@ end;
 
 procedure TInterfacedList<T>.Sort;
 begin
-  Sort(TComparer<T>.Default);
+  Sort(nil);
 end;
 
 procedure TInterfacedList<T>.Sort(const Comparer: IComparer<T>);
 begin
-  var Order := Comparer;
-  if not Assigned(Order) then
-  begin
-    Order := TComparer<T>.Default;
-  end;
+  const Order = TDefaultOrder<T>.Resolve(Comparer);
 
+  // Declared outside the lock, so nothing is released before the lock is left.
+  var Sorted: TArray<T>;
   Lock;
   try
-    FItems.Sort(Order);
+    const SortedCount = ItemCount;
+    Sorted := TStableSort<T>.Sort(Snapshot, Order);
+
+    // The lock does not keep out the comparer itself, because it runs on the same thread.
+    const IsChanged = (ItemCount <> SortedCount);
+    if IsChanged then
+      raise ECollectionChanged.Create(ChangedWhileSortingMessage);
+
+    AdoptItems(Sorted);
   finally
     Unlock;
   end;
@@ -431,7 +487,7 @@ begin
     Unlock;
   end;
 
-  const LeavesList = FOwnsObjects and not IsSameInstance<T>(Replaced, Value);
+  const LeavesList = not IsSameInstance<T>(Replaced, Value);
   if LeavesList then
   begin
     ReleaseOwned([Replaced]);

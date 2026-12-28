@@ -75,4 +75,8 @@ This writes `Alice is 35` and `Bob is 42`.
 
 When several threads ask `GetOrAdd` for the same missing key, your function can run more than once. All threads get the value that was stored first.
 
-`AddOrUpdate` is safe for counting with several threads. Your function runs again when another thread changed the value in the meantime, so it must not have side effects and must not change the object that it receives. A dictionary that owns its values also takes over the value that you pass: it frees that value when it does not store it.
+`AddOrUpdate` is safe for counting with several threads. Your function runs again when another thread changed the value in the meantime, so it must not have side effects and must not change the object that it receives. A dictionary that owns its values also takes over the value that you pass: it frees that value when it does not store it. You may also pass the object that is stored already. When another thread removes it in the meantime, `AddOrUpdate` raises `EKeyNotFound`.
+
+Keep the function of `AddOrUpdate` short. When the value keeps changing, `AddOrUpdate` gives up after 1000 attempts and raises `EUpdateConflict`.
+
+`TryExtract` and `ExtractAll` of a dictionary that owns its values wait until no function of `AddOrUpdate` or `RemoveAll` in another thread uses the values. See [Thread safety and limits](ThreadSafety.md).

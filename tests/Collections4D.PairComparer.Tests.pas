@@ -12,6 +12,8 @@ type
   public
     [Test]
     procedure Zip_PairsWithBuiltStrings_ContainsByContent;
+    [Test]
+    procedure Union_PairsWithEqualParts_KeepsEachPair;
   end;
 
 implementation
@@ -33,6 +35,16 @@ begin
   const Wanted = TPair<string, string>.Create(Name, Text);
 
   Assert.IsTrue(Pairs.Contains(Wanted));
+end;
+
+procedure TZipPairTests.Union_PairsWithEqualParts_KeepsEachPair;
+begin
+  const Numbers = TQuery.Range(1, 100);
+  const Pairs = TQuery.Zip<Integer, Integer>(Numbers, Numbers);
+
+  const Different = Pairs.Union(Pairs);
+
+  Assert.AreEqual(100, Different.Count);
 end;
 
 end.

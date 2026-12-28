@@ -3,6 +3,7 @@ unit Collections4D.SortedDictionary.Tests;
 interface
 
 uses
+  System.Generics.Defaults,
   DUnitX.TestFramework,
   Collections4D.Interfaces,
   Collections4D.TestObjects,
@@ -12,6 +13,14 @@ type
   [TestFixture]
   [Category('Collections4D.SortedDictionary')]
   TSortedDictionaryTests = class(TDictionaryContractTests)
+  private
+    // The failing comparer raises from the moment that this is True.
+    FIsFailing: Boolean;
+
+    // Separate methods: a comparer made next to a closure that captures it would keep itself alive.
+    function CreateContradictingOrder: IComparer<Integer>;
+    function CreateFailingOrder: IComparer<Integer>;
+
   protected
     function CreateNumbers: IDictionary<Integer, string>; override;
     function CreateTexts: IDictionary<string, string>; override;
@@ -30,15 +39,21 @@ type
     procedure NewSortedObjectDictionary_Comparer_IsUsed;
     [Test]
     procedure Query_CaseInsensitivePairs_AreUnified;
+    [Test]
+    procedure Items_NaNKey_IsFound;
+    [Test]
+    procedure Items_ContradictingComparer_RaisesInconsistentOrder;
+    [Test]
+    procedure RemoveAll_ComparerRaises_KeepsEveryPair;
   end;
 
 implementation
 
 uses
   System.SysUtils,
-  System.Generics.Defaults,
   System.Generics.Collections,
-  Collections4D.Factory;
+  Collections4D.Factory,
+  Collections4D.Exceptions;
 
 { TSortedDictionaryTests }
 
@@ -143,6 +158,83 @@ begin
   const Combined = Texts.Query.Union(Same.Query);
 
   Assert.AreEqual(2, Combined.Count);
+end;
+
+procedure TSortedDictionaryTests.Items_NaNKey_IsFound;
+begin
+  const Texts = TCollections.NewSortedDictionary<Double, string>;
+  Texts[2.5] := 'large';
+  Texts[Double.NaN] := 'no number';
+  Texts[1.5] := 'small';
+
+  Assert.AreEqual(3, Texts.Count);
+  Assert.AreEqual('small', Texts[1.5]);
+  Assert.AreEqual('large', Texts[2.5]);
+  Assert.AreEqual('no number', Texts[Double.NaN]);
+  Assert.AreEqual('no number', Texts.Values[0]);
+end;
+
+function TSortedDictionaryTests.CreateContradictingOrder: IComparer<Integer>;
+begin
+  var Calls := 0;
+  // Finds the key at the first comparison and no longer at the second one.
+  Result := TComparer<Integer>.Construct(
+    function(const Left, Right: Integer): Integer
+    begin
+      Result := Calls;
+      Inc(Calls);
+    end);
+end;
+
+function TSortedDictionaryTests.CreateFailingOrder: IComparer<Integer>;
+begin
+  Result := TComparer<Integer>.Construct(
+    function(const Left, Right: Integer): Integer
+    begin
+      const MustRaise = FIsFailing and (Right = 3);
+      if MustRaise then
+        raise EInvalidOpException.Create('No order');
+      Result := Left - Right;
+    end);
+end;
+
+procedure TSortedDictionaryTests.Items_ContradictingComparer_RaisesInconsistentOrder;
+begin
+  const Texts = TCollections.NewSortedDictionary<Integer, string>(CreateContradictingOrder);
+  Texts[1] := 'one';
+
+  Assert.WillRaise(
+    procedure
+    begin
+      Texts[1] := 'two';
+    end,
+    EInconsistentOrder);
+
+  Assert.AreEqual('one', Texts.Values[0]);
+end;
+
+procedure TSortedDictionaryTests.RemoveAll_ComparerRaises_KeepsEveryPair;
+begin
+  FIsFailing := False;
+  const Texts = TCollections.NewSortedDictionary<Integer, string>(CreateFailingOrder);
+  for var Key := 1 to 5 do
+  begin
+    Texts.Add(Key, Key.ToString);
+  end;
+
+  Assert.WillRaise(
+    procedure
+    begin
+      Texts.RemoveAll(
+        function(Pair: TPair<Integer, string>): Boolean
+        begin
+          FIsFailing := True;
+          Result := Odd(Pair.Key);
+        end);
+    end,
+    EInvalidOpException);
+
+  Assert.AreEqual('1,2,3,4,5', string.Join(',', Texts.Values));
 end;
 
 end.

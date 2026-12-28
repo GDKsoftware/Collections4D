@@ -12,7 +12,10 @@ type
   private
     FOrder: IComparer<T>;
 
-    // Both are called inside the lock.
+    // These are called inside the lock.
+    procedure InsertEach(const Values: TArray<T>);
+    // Copies the list once, whatever the number of values.
+    procedure MergeAll(const Values: TArray<T>);
     function InsertSorted(const Value: T): Integer;
     // The first position that sorts after Value, or with it when AfterEqual is False.
     function FindBound(const Value: T; const AfterEqual: Boolean): Integer;
@@ -21,7 +24,7 @@ type
     function TryFindIndex(const Value: T; out Index: Integer): Boolean; override;
 
   public
-    // A nil comparer means TComparer<T>.Default. Only objects can be owned.
+    // A nil comparer means the default order. Only objects can be owned.
     constructor Create(const OwnsObjects: Boolean; const Comparer: IComparer<T>);
 
     function Add(const Value: T): Integer;
@@ -30,16 +33,17 @@ type
 
 implementation
 
+uses
+  System.Math,
+  Collections4D.DefaultOrder,
+  Collections4D.StableSort;
+
 { TInterfacedSortedList<T> }
 
 constructor TInterfacedSortedList<T>.Create(const OwnsObjects: Boolean; const Comparer: IComparer<T>);
 begin
   inherited Create(OwnsObjects);
-  FOrder := Comparer;
-  if not Assigned(FOrder) then
-  begin
-    FOrder := TComparer<T>.Default;
-  end;
+  FOrder := TDefaultOrder<T>.Resolve(Comparer);
 end;
 
 function TInterfacedSortedList<T>.Add(const Value: T): Integer;
@@ -53,16 +57,61 @@ begin
 end;
 
 procedure TInterfacedSortedList<T>.AddRange(const Values: TArray<T>);
+const
+  // Up to here moving the items for each value costs less than copying the list.
+  MaxInsertCount = 16;
 begin
   Lock;
   try
-    for var Value in Values do
+    GuardRoom(Length(Values));
+    const IsSmall = (Length(Values) <= MaxInsertCount);
+    if IsSmall then
     begin
-      InsertSorted(Value);
+      InsertEach(Values);
+    end
+    else
+    begin
+      MergeAll(Values);
     end;
   finally
     Unlock;
   end;
+end;
+
+procedure TInterfacedSortedList<T>.InsertEach(const Values: TArray<T>);
+begin
+  for var Value in Values do
+  begin
+    InsertSorted(Value);
+  end;
+end;
+
+procedure TInterfacedSortedList<T>.MergeAll(const Values: TArray<T>);
+begin
+  const Present = Snapshot;
+  const Added = TStableSort<T>.Sort(Values, FOrder);
+  var Merged: TArray<T>;
+  SetLength(Merged, Length(Present) + Length(Added));
+
+  var CopiedCount := 0;
+  for var Index: Integer := 0 to High(Added) do
+  begin
+    // An inconsistent comparer can lead to an earlier position than before, and one that changes the list to a later one.
+    const Bound = FindBound(Added[Index], True);
+    const Position = EnsureRange(Bound, CopiedCount, Integer(Length(Present)));
+    for var PresentIndex := CopiedCount to Position - 1 do
+    begin
+      Merged[PresentIndex + Index] := Present[PresentIndex];
+    end;
+    Merged[Position + Index] := Added[Index];
+    CopiedCount := Position;
+  end;
+
+  for var PresentIndex: Integer := CopiedCount to High(Present) do
+  begin
+    Merged[PresentIndex + Length(Added)] := Present[PresentIndex];
+  end;
+  AdoptItems(Merged);
 end;
 
 function TInterfacedSortedList<T>.InsertSorted(const Value: T): Integer;

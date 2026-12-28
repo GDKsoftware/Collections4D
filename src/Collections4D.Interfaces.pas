@@ -58,14 +58,16 @@ type
     procedure Delete(const Index: Integer);
     // Returns the number of removed items. Predicate runs outside the lock; items added meanwhile stay.
     function RemoveAll(const Predicate: TPredicate<T>): Integer;
-    // Removes the item and hands it to the caller without freeing it.
+    // Removes the item and hands it to the caller without freeing it. An owning list first waits until
+    // no function of RemoveAll in another thread uses the item; ExtractAll does the same.
     function Extract(const Value: T): T;
     // Empties the list in one step and hands the items to the caller without freeing them.
     function ExtractAll: TArray<T>;
     procedure Clear;
 
+    // Items with the same sort order keep their order.
     procedure Sort; overload;
-    // A nil comparer means TComparer<T>.Default.
+    // A nil comparer means the default order.
     procedure Sort(const Comparer: IComparer<T>); overload;
 
     // A view that follows the list and cannot change it.
@@ -85,7 +87,8 @@ type
     procedure Delete(const Index: Integer);
     // Returns the number of removed items. Predicate runs outside the lock; items added meanwhile stay.
     function RemoveAll(const Predicate: TPredicate<T>): Integer;
-    // Removes the item and hands it to the caller without freeing it.
+    // Removes the item and hands it to the caller without freeing it. An owning list first waits until
+    // no function of RemoveAll in another thread uses the item; ExtractAll does the same.
     function Extract(const Value: T): T;
     // Empties the list in one step and hands the items to the caller without freeing them.
     function ExtractAll: TArray<T>;
@@ -124,12 +127,14 @@ type
     // Update runs outside the lock, and again when another thread changed the value meanwhile; it must not change its argument.
     // An owning dictionary takes over NewValue and frees it when it is not stored. It keeps the argument of Update alive
     // while Update runs, also when another thread removes or replaces that value.
+    // Raises EUpdateConflict when the value keeps changing, for example because Update itself writes to the key.
     function AddOrUpdate(const Key: K; const NewValue: V; const Update: TFunc<V, V>): V;
 
     function Remove(const Key: K): Boolean;
     // Returns the number of removed pairs. Predicate runs outside the lock; pairs added or replaced meanwhile stay.
     function RemoveAll(const Predicate: TPredicate<TPair<K, V>>): Integer;
-    // Removes the key and hands its value to the caller without freeing it.
+    // Removes the key and hands its value to the caller without freeing it. An owning dictionary first waits until
+    // no function of AddOrUpdate or RemoveAll in another thread uses the value; ExtractAll does the same.
     function TryExtract(const Key: K; out Value: V): Boolean;
     // Empties the dictionary in one step and hands the pairs to the caller without freeing the values.
     function ExtractAll: TArray<TPair<K, V>>;

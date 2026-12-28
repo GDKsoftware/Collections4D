@@ -66,6 +66,10 @@ type
     procedure ExtractAll_OwnedObjects_HandsThemOver;
     [Test]
     procedure Clear_NotOwning_KeepsObjectsAlive;
+    [Test]
+    procedure Contains_OtherThreadTakesItem_WaitsForComparison;
+    [Test]
+    procedure Clear_DestructorRaises_FreesOthers;
   end;
 
 implementation
@@ -334,6 +338,50 @@ begin
 
   Assert.AreEqual(0, FDestroyedCount);
   Element.Free;
+end;
+
+procedure TQueueOwnershipTests.Contains_OtherThreadTakesItem_WaitsForComparison;
+begin
+  const Objects = TCollections.NewObjectQueue<TComparedObject>;
+  const Element = TComparedObject.Create(@FDestroyedCount);
+  Objects.Enqueue(Element);
+  var Taker: TBackgroundWork := nil;
+  var IsTakerBlocked := False;
+  Element.OnCompare :=
+    procedure
+    begin
+      Taker := TBackgroundWork.Create(
+        procedure
+        begin
+          Objects.Dequeue.Free;
+        end);
+      IsTakerBlocked := Taker.IsBlocked;
+    end;
+
+  const IsFound = Objects.Contains(Element);
+  Taker.Free;
+
+  Assert.IsTrue(IsFound);
+  Assert.IsTrue(IsTakerBlocked);
+  Assert.AreEqual(1, FDestroyedCount);
+end;
+
+procedure TQueueOwnershipTests.Clear_DestructorRaises_FreesOthers;
+begin
+  const Objects = TCollections.NewObjectQueue<TTrackedObject>;
+  Objects.Enqueue(TRaisingObject.Create(@FDestroyedCount));
+  Objects.Enqueue(TTrackedObject.Create(@FDestroyedCount));
+  Objects.Enqueue(TRaisingObject.Create(@FDestroyedCount));
+
+  Assert.WillRaise(
+    procedure
+    begin
+      Objects.Clear;
+    end,
+    EDestruction);
+
+  Assert.AreEqual(3, FDestroyedCount);
+  Assert.IsTrue(Objects.IsEmpty);
 end;
 
 end.
