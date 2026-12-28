@@ -108,6 +108,7 @@
         <DCCReference Include="..\..\src\Collections4D.SortedDictionary.pas"/>
         <DCCReference Include="..\..\src\Collections4D.List.pas"/>
         <DCCReference Include="..\..\src\Collections4D.ReadOnly.pas"/>
+        <DCCReference Include="..\..\src\Collections4D.View.pas"/>
         <DCCReference Include="..\..\src\Collections4D.SortedList.pas"/>
         <DCCReference Include="..\..\src\Collections4D.UniqueSet.pas"/>
         <DCCReference Include="..\..\src\Collections4D.MultiMap.pas"/>

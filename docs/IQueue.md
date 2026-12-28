@@ -63,3 +63,5 @@ This writes `print` and `send`.
 | `for..in` | Goes through a copy of the items, so you can change the queue inside the loop. | `for var Job in Jobs do Writeln(Job);` |
 
 Use `TryDequeue` when several threads take items. Another thread can take the last item between a check of `IsEmpty` and a call to `Dequeue`.
+
+To show the items in a WebStencils template, use a [`TCollectionView<T>`](TCollectionView.md).

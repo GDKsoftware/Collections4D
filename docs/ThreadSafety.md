@@ -7,6 +7,7 @@ Every collection, the container and a scope can be shared between threads. The l
 - Every `for..in` loop, `Query`, `ToArray`, `Keys` and `Values` copies the items. The collection may change while you use the copy.
 - A copy of an owning collection refers to the same objects. An object that leaves the collection is freed, also while a loop or query still refers to it.
 - The same applies to an object that you read from an owning collection, for example with `Items`, `TryGetValue`, `GetOrAdd`, `AddOrUpdate`, `Peek` or `First`. Another thread can remove it, and so free it, while you use it. Do threads read and remove at the same time? Then store interfaces instead of objects: an interface stays alive as long as someone uses it.
+- A [`TCollectionView<T>`](TCollectionView.md) follows the same rules: a loop in a template works on a copy that refers to the same objects.
 - Two calls are not one operation. For check-then-act use the combined methods, such as `TryAdd`, `AddOrSet`, `GetOrAdd`, `AddOrUpdate`, `TryGetValue`, `TryDequeue`, `TryPop`, `RemoveAll`, `ExtractAll` and the result of `ISet<T>.Add`.
 - The collection protects itself, not its elements.
 - Comparers run inside the lock of the collection, and so do `Equals`, `GetHashCode` and the operators of your own types. They must not use any shared collection, including this one, and must not wait for another thread.

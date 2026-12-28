@@ -67,6 +67,12 @@ Every page has a short explanation, links to the source files, an example and a 
 | [`IQueue<T>`](docs/IQueue.md) | First in, first out |
 | [`IStack<T>`](docs/IStack.md) | Last in, first out |
 
+### Templates
+
+| Page | What it is for |
+|---|---|
+| [`TCollectionView<T>`](docs/TCollectionView.md) | Show a collection in a WebStencils template with `@ForEach` |
+
 ### Query and dependency container
 
 | Page | What it is for |

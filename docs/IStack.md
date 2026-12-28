@@ -63,3 +63,5 @@ This writes `Undo delete` and `Undo type`.
 | `for..in` | Goes through a copy of the items, so you can change the stack inside the loop. | `for var Step in Steps do Writeln(Step);` |
 
 Use `TryPop` when several threads take items. Another thread can take the last item between a check of `IsEmpty` and a call to `Pop`.
+
+To show the items in a WebStencils template, use a [`TCollectionView<T>`](TCollectionView.md).

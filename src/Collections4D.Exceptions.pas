@@ -33,6 +33,7 @@ resourcestring
   UpdateConflictMessage = 'The value was changed during each of the %d attempts to update it';
   NegativeAmountMessage = 'The amount must not be negative: %d';
   RangeTooLargeMessage = 'A range of %d numbers from %d exceeds the largest integer';
+  ViewWithoutCollectionMessage = 'A view needs a collection';
 
 implementation
 
