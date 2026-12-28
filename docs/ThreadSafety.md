@@ -15,7 +15,7 @@ Every collection, the container and a scope can be shared between threads. The l
 - The function of `RemoveAll` runs outside the lock, on the items of that moment. Items that are added meanwhile stay, and so does the value of a key that is replaced meanwhile.
 - An owning collection keeps an object alive while a function of `AddOrUpdate` or `RemoveAll` uses it.
 - `Extract`, `TryExtract` and `ExtractAll` of an owning list or dictionary wait until no such function in another thread uses the object. So do not extract from a collection inside a function that the same collection calls: two threads that do this can wait for each other forever.
-- Constructors and factories of singleton and scoped services run under a lock. They must not wait for another thread that resolves.
+- Constructors and factories of singleton and scoped services run under a lock, one at a time for each container or scope. They must not wait for another thread that resolves. Services that exist already stay available meanwhile.
 
 ## Limits
 

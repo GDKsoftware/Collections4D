@@ -68,10 +68,19 @@ type
   // The instances of one container or scope. It releases them from the last completed to the first.
   TInstanceCache = class
   private
+    // Held while an instance is created. A thread that holds it can take FLock, never the other way round.
+    FCreationLock: TCriticalSection;
+    // Guards the instances, so that existing ones stay available while another one is created.
     FLock: TCriticalSection;
     FInstances: TDictionary<IRegistration, IInterface>;
     FInOrderOfCompletion: TList<IInterface>;
+    // Used inside the creation lock only, so that everything in it is being created by the current thread.
+    FBeingCreated: TList<IRegistration>;
 
+    function TryGetInstance(const Registration: IRegistration; out Instance: IInterface): Boolean;
+    function CreateOnce(const Registration: IRegistration; const CreateInstance: TInstanceFactory): IInterface;
+    procedure GuardNotBeingCreated(const Registration: IRegistration);
+    procedure Keep(const Registration: IRegistration; const Instance: IInterface);
     procedure ReleaseInReverseOrder;
 
   public
@@ -212,9 +221,11 @@ end;
 constructor TInstanceCache.Create;
 begin
   inherited Create;
+  FCreationLock        := TCriticalSection.Create;
   FLock                := TCriticalSection.Create;
   FInstances           := TDictionary<IRegistration, IInterface>.Create;
   FInOrderOfCompletion := TList<IInterface>.Create;
+  FBeingCreated        := TList<IRegistration>.Create;
 end;
 
 destructor TInstanceCache.Destroy;
@@ -223,7 +234,9 @@ begin
   FInstances.Free;
   ReleaseInReverseOrder;
   FInOrderOfCompletion.Free;
+  FBeingCreated.Free;
   FLock.Free;
+  FCreationLock.Free;
   inherited Destroy;
 end;
 
@@ -243,15 +256,65 @@ end;
 
 function TInstanceCache.GetOrCreate(const Registration: IRegistration; const CreateInstance: TInstanceFactory): IInterface;
 begin
-  FLock.Enter;
+  if TryGetInstance(Registration, Result) then
+  begin
+    Exit;
+  end;
+
+  FCreationLock.Enter;
   try
-    const IsCreated = FInstances.TryGetValue(Registration, Result);
+    // Another thread can have created it while this one waited.
+    const IsCreated = TryGetInstance(Registration, Result);
     if not IsCreated then
     begin
-      Result := CreateInstance();
-      FInstances.Add(Registration, Result);
-      FInOrderOfCompletion.Add(Result);
+      Result := CreateOnce(Registration, CreateInstance);
     end;
+  finally
+    FCreationLock.Leave;
+  end;
+end;
+
+function TInstanceCache.TryGetInstance(const Registration: IRegistration; out Instance: IInterface): Boolean;
+begin
+  FLock.Enter;
+  try
+    Result := FInstances.TryGetValue(Registration, Instance);
+  finally
+    FLock.Leave;
+  end;
+end;
+
+function TInstanceCache.CreateOnce(const Registration: IRegistration; const CreateInstance: TInstanceFactory): IInterface;
+begin
+  GuardNotBeingCreated(Registration);
+
+  FBeingCreated.Add(Registration);
+  try
+    Result := CreateInstance();
+  finally
+    FBeingCreated.Remove(Registration);
+  end;
+
+  Keep(Registration, Result);
+end;
+
+// A resolver sees a cycle in its path, but a factory that uses a captured container starts a new path.
+procedure TInstanceCache.GuardNotBeingCreated(const Registration: IRegistration);
+begin
+  const ClosesCycle = FBeingCreated.Contains(Registration);
+  if ClosesCycle then
+  begin
+    const Service = TServiceDescription.Describe(Registration);
+    raise EResolve.CreateFmt(CircularDependencyMessage, [Service]);
+  end;
+end;
+
+procedure TInstanceCache.Keep(const Registration: IRegistration; const Instance: IInterface);
+begin
+  FLock.Enter;
+  try
+    FInstances.Add(Registration, Instance);
+    FInOrderOfCompletion.Add(Instance);
   finally
     FLock.Leave;
   end;
@@ -435,10 +498,10 @@ begin
     Exit(False);
   end;
 
-  // Asked by GUID, a class that also lists a sibling of the interface may have handed out the sibling.
+  // Asked by GUID, a class that lists another interface with that GUID may have handed out the other one.
   const Provider = TObject(Product);
   const IsAmbiguous = (Assigned(Provider) and
-                       TClassInterfaces.ListsSibling(Provider.ClassType, Registration.InterfaceType));
+                       TClassInterfaces.ListsSharedGuid(Provider.ClassType, Registration.InterfaceType));
   Result := not IsAmbiguous;
 end;
 

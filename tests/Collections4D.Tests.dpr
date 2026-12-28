@@ -60,6 +60,7 @@ uses
   Collections4D.Container.Resolution in '..\src\Collections4D.Container.Resolution.pas',
   Collections4D.Container in '..\src\Collections4D.Container.pas',
   Collections4D.Container.TestTypes in 'Collections4D.Container.TestTypes.pas',
+  Collections4D.Container.OtherTestTypes in 'Collections4D.Container.OtherTestTypes.pas',
   Collections4D.Container.Registration.Tests in 'Collections4D.Container.Registration.Tests.pas',
   Collections4D.Container.Validation.Tests in 'Collections4D.Container.Validation.Tests.pas',
   Collections4D.Container.Resolution.Tests in 'Collections4D.Container.Resolution.Tests.pas',

@@ -6,7 +6,9 @@ uses
   System.SysUtils,
   DUnitX.TestFramework,
   Collections4D.Container,
-  Collections4D.Container.TestTypes;
+  Collections4D.Container.OtherTestTypes,
+  Collections4D.Container.TestTypes,
+  Collections4D.TestThreads;
 
 type
   [TestFixture]
@@ -15,6 +17,8 @@ type
   private
     FBuilder: TContainerBuilder;
     FContainer: TContainer;
+    FReader: TBackgroundWork;
+    FIsReaderBlocked: Boolean;
 
     // Empty when the action raises nothing; other exception classes pass through.
     function CaptureResolveError(const Action: TProc): string;
@@ -28,6 +32,9 @@ type
     function CreateNothing(Resolver: TResolver): IGreeter;
     function CreateOtherGreeter(Resolver: TResolver): IGreeter;
     function CreateBrokenLeaf(Resolver: TResolver): ILeaf;
+    function CreateLeafFromContainer: ILeaf;
+    // Another thread asks for the greeter before the leaf is there.
+    function CreateLeafBesideReader: ILeaf;
 
   public
     [Setup]
@@ -117,13 +124,22 @@ type
     procedure Build_LaterRegistration_IsNotVisible;
     [Test]
     procedure Build_LifetimeSetAfterBuild_ChangesOnlyLaterBuild;
+    [Test]
+    procedure Resolve_InterfaceOfOtherUnit_IsNotRegistered;
+    [Test]
+    procedure Resolve_FactoryResultWithTwoInterfacesOfOneGuid_RaisesResolve;
+    [Test]
+    procedure Resolve_OtherSingletonBeingCreated_ReturnsExistingOne;
+    [Test]
+    procedure Resolve_SingletonThroughCapturedContainer_RaisesResolve;
+    [Test]
+    procedure Resolve_NameWithLineBreak_IsReplacedInMessage;
   end;
 
 implementation
 
 uses
-  Collections4D.Container.Exceptions,
-  Collections4D.TestThreads;
+  Collections4D.Container.Exceptions;
 
 const
   OakName              = 'oak';
@@ -145,6 +161,8 @@ end;
 
 procedure TContainerResolutionTests.TearDown;
 begin
+  // Waits for the reader, which uses the container.
+  FreeAndNil(FReader);
   FContainer := Default(TContainer);
   FBuilder := Default(TContainerBuilder);
   TDestructionLog.Clear;
@@ -707,6 +725,22 @@ begin
   end;
 end;
 
+function TContainerResolutionTests.CreateLeafFromContainer: ILeaf;
+begin
+  Result := FContainer.Resolve<ILeaf>;
+end;
+
+function TContainerResolutionTests.CreateLeafBesideReader: ILeaf;
+begin
+  FReader := TBackgroundWork.Create(
+    procedure
+    begin
+      FContainer.Resolve<IGreeter>;
+    end);
+  FIsReaderBlocked := FReader.IsBlocked;
+  Result := CreateSimpleOakLeaf;
+end;
+
 function TContainerResolutionTests.CreateInvoiceStore(Resolver: TResolver): IStore<TInvoice>;
 begin
   Result := TInvoiceStore.Create;
@@ -760,6 +794,74 @@ end;
 function TContainerResolutionTests.CreateBrokenLeaf(Resolver: TResolver): ILeaf;
 begin
   raise EBrokenConstructor.Create(BrokenFactoryMessage);
+end;
+
+procedure TContainerResolutionTests.Resolve_InterfaceOfOtherUnit_IsNotRegistered;
+begin
+  FBuilder.Link<IGreeter, TGreeter>;
+  FContainer := FBuilder.Build;
+
+  var Other: Collections4D.Container.OtherTestTypes.IGreeter;
+  const Found = FContainer.TryResolve<Collections4D.Container.OtherTestTypes.IGreeter>(Other);
+
+  Assert.IsFalse(Found);
+end;
+
+procedure TContainerResolutionTests.Resolve_FactoryResultWithTwoInterfacesOfOneGuid_RaisesResolve;
+begin
+  FBuilder.Link<IGreeter>(
+    function: IGreeter
+    begin
+      Result := TDoubleGreeter.Create;
+    end);
+  FContainer := FBuilder.Build;
+
+  const ErrorMessage = CaptureResolveError(
+    procedure
+    begin
+      FContainer.Resolve<IGreeter>;
+    end);
+
+  Assert.Contains(ErrorMessage, 'does not support the interface');
+end;
+
+procedure TContainerResolutionTests.Resolve_OtherSingletonBeingCreated_ReturnsExistingOne;
+begin
+  FBuilder.Link<IGreeter, TGreeter>.AsSingleton;
+  FBuilder.Link<ILeaf>(CreateLeafBesideReader).AsSingleton;
+  FContainer := FBuilder.Build;
+  FContainer.Resolve<IGreeter>;
+
+  FContainer.Resolve<ILeaf>;
+
+  Assert.IsFalse(FIsReaderBlocked);
+end;
+
+procedure TContainerResolutionTests.Resolve_SingletonThroughCapturedContainer_RaisesResolve;
+begin
+  FBuilder.Link<ILeaf>(CreateLeafFromContainer).AsSingleton;
+  FContainer := FBuilder.Build;
+
+  const ErrorMessage = CaptureResolveError(
+    procedure
+    begin
+      FContainer.Resolve<ILeaf>;
+    end);
+
+  Assert.AreEqual('ILeaf (circular)', ErrorMessage);
+end;
+
+procedure TContainerResolutionTests.Resolve_NameWithLineBreak_IsReplacedInMessage;
+begin
+  FContainer := FBuilder.Build;
+
+  const ErrorMessage = CaptureResolveError(
+    procedure
+    begin
+      FContainer.Resolve<ILeaf>('oak'#13#10'second'#$2028'line');
+    end);
+
+  Assert.AreEqual('ILeaf("oak??second?line") (not registered)', ErrorMessage);
 end;
 
 end.

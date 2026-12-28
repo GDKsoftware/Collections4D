@@ -111,10 +111,10 @@ Use a `TResolver` only inside the function that receives it, and do not store it
 - `AsSingleton`, `AsScoped` and `AsTransient` set the lifetime. A link without any of them is transient: it gives a new object each time.
 - The last lifetime that is set wins. A container that was already built does not change; a later `Build` uses the new lifetime.
 - `Link` checks the registration at once and raises `ERegistration` when it refuses it.
-- A service is identified by its interface (GUID and type name) and an optional case-sensitive name. The interface needs a GUID.
+- A service is identified by its interface (GUID, unit and type name) and an optional case-sensitive name. The interface needs a GUID.
 - A class must list the interface itself or inherit it from an ancestor class. Listing only a descendant of the interface is not enough.
 - Instantiations of a generic interface are separate services. A class that implements two instantiations of one generic interface is refused.
-- Two different interfaces with the same GUID (a copied GUID) are refused.
+- Two different interfaces with the same GUID (a copied GUID) are refused, also when they have the same name in two units. A class that implements both is refused too.
 
 ### Construction
 
@@ -132,8 +132,14 @@ Use a `TResolver` only inside the function that receives it, and do not store it
 ### Factories
 
 - A `TResolver` is for use during the factory call. A stored one can report a false circular dependency and can keep the container alive.
-- Use the resolver in a factory, not a captured container or scope.
+- Use the resolver in a factory, not a captured container or scope. A captured one does not know which services are being created. For a singleton or scoped service that needs itself this way, `Resolve` raises `EResolve`; for a transient service the calls never end and the program runs out of stack.
 
 ### Lifetime
 
 - Singletons and scoped services are released in reverse order of creation. A scope keeps its container alive.
+- A container creates its singletons one at a time, and a scope does the same for its scoped services. A slow constructor makes other threads wait when they need a new one, but not when they need one that exists. Do you want no waiting later? Resolve slow singletons when the program starts.
+
+### Messages
+
+- The messages of `EResolve` and `EContainerBuild` name your interfaces, classes and links. Write them to a log, but do not show them to a user of a server.
+- When a name contains line breaks or other control characters, the message of `EResolve` shows a `?` for each of them.

@@ -232,12 +232,12 @@ procedure TContainerRegistry.GuardUnambiguous(const ImplementationClass: TClass)
 begin
   var First: PTypeInfo;
   var Second: PTypeInfo;
-  const HasSiblings = TClassInterfaces.TryFindSiblings(ImplementationClass, First, Second);
-  if HasSiblings then
+  const HasSharedGuid = TClassInterfaces.TryFindSharedGuid(ImplementationClass, First, Second);
+  if HasSharedGuid then
   begin
-    const FirstName = GetTypeName(First);
-    const SecondName = GetTypeName(Second);
-    raise ERegistration.CreateFmt(SiblingInterfacesMessage, [ImplementationClass.ClassName, FirstName, SecondName]);
+    const FirstName = TServiceIdentity.QualifiedName(First);
+    const SecondName = TServiceIdentity.QualifiedName(Second);
+    raise ERegistration.CreateFmt(SharedGuidMessage, [ImplementationClass.ClassName, FirstName, SecondName]);
   end;
 end;
 
@@ -287,8 +287,8 @@ begin
   const IsCopy = TServiceIdentity.IsCopiedGuid(Existing.InterfaceType, Registration.InterfaceType);
   if IsCopy then
   begin
-    const ExistingName = GetTypeName(Existing.InterfaceType);
-    const InterfaceName = GetTypeName(Registration.InterfaceType);
+    const ExistingName = TServiceIdentity.QualifiedName(Existing.InterfaceType);
+    const InterfaceName = TServiceIdentity.QualifiedName(Registration.InterfaceType);
     raise ERegistration.CreateFmt(CopiedGuidMessage, [ExistingName, InterfaceName]);
   end;
 end;

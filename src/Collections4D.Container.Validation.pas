@@ -9,6 +9,10 @@ uses
 type
   // How services, and the paths from one to the next, read in the messages of the container.
   TServiceDescription = class
+  private
+    // A name can come from outside; a line break in it would read as a line of its own in a log.
+    class function ReplaceControlCharacters(const Name: string): string; static;
+
   public
     class function Describe(const Registration: IRegistration): string; overload; static;
     class function Describe(const InterfaceType: PTypeInfo; const Name: string): string; overload; static;
@@ -25,6 +29,7 @@ implementation
 
 uses
   System.SysUtils,
+  System.Character,
   System.Rtti,
   System.Generics.Collections,
   Collections4D.Container.Exceptions,
@@ -196,7 +201,24 @@ begin
   const IsNamed = (not Name.IsEmpty);
   if IsNamed then
   begin
-    Result := Format('%s("%s")', [Result, Name]);
+    const ReadableName = ReplaceControlCharacters(Name);
+    Result := Format('%s("%s")', [Result, ReadableName]);
+  end;
+end;
+
+class function TServiceDescription.ReplaceControlCharacters(const Name: string): string;
+const
+  Replacement = '?';
+begin
+  Result := Name;
+  for var Index := 1 to Length(Name) do
+  begin
+    const Category = Name[Index].GetUnicodeCategory;
+    const IsReadable = not (Category in [TUnicodeCategory.ucControl, TUnicodeCategory.ucFormat, TUnicodeCategory.ucLineSeparator, TUnicodeCategory.ucParagraphSeparator]);
+    if not IsReadable then
+    begin
+      Result[Index] := Replacement;
+    end;
   end;
 end;
 

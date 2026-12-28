@@ -7,6 +7,7 @@ uses
   DUnitX.TestFramework,
   Collections4D.Container,
   Collections4D.Container.Interfaces,
+  Collections4D.Container.OtherTestTypes,
   Collections4D.Container.TestTypes;
 
 type
@@ -98,6 +99,12 @@ type
     procedure Link_ManyThreads_KeepsEveryRegistration;
     [Test]
     procedure Link_SameNamesFromManyThreads_AcceptsEachOnce;
+    [Test]
+    procedure Link_SameNameInOtherUnit_RaisesRegistration;
+    [Test]
+    procedure Link_ClassOfOtherUnit_RaisesRegistration;
+    [Test]
+    procedure Link_ClassWithTwoInterfacesOfOneGuid_RaisesRegistration;
   end;
 
 implementation
@@ -594,6 +601,43 @@ begin
   Assert.IsTrue(IsEqualGUID(IGreeter, Registration.Guid));
   Assert.AreEqual(Name, Registration.Name);
   Assert.AreEqual<TLifetime>(Lifetime, Registration.Lifetime);
+end;
+
+procedure TContainerRegistrationTests.Link_SameNameInOtherUnit_RaisesRegistration;
+begin
+  FBuilder.Link<IGreeter, TGreeter>;
+
+  const ErrorMessage = CaptureRegistrationError(
+    procedure
+    begin
+      FBuilder.Link<Collections4D.Container.OtherTestTypes.IGreeter, TOtherUnitGreeter>(PoliteName);
+    end);
+
+  Assert.Contains(ErrorMessage, 'Collections4D.Container.TestTypes.IGreeter');
+  Assert.Contains(ErrorMessage, 'Collections4D.Container.OtherTestTypes.IGreeter');
+  Assert.AreEqual<NativeInt>(1, Length(FBuilder.Registry.GetRegistrations));
+end;
+
+procedure TContainerRegistrationTests.Link_ClassOfOtherUnit_RaisesRegistration;
+begin
+  const ErrorMessage = CaptureRegistrationError(
+    procedure
+    begin
+      FBuilder.Link<IGreeter, TOtherUnitGreeter>;
+    end);
+
+  Assert.Contains(ErrorMessage, NotImplementedHint);
+end;
+
+procedure TContainerRegistrationTests.Link_ClassWithTwoInterfacesOfOneGuid_RaisesRegistration;
+begin
+  const ErrorMessage = CaptureRegistrationError(
+    procedure
+    begin
+      FBuilder.Link<IGreeter, TDoubleGreeter>;
+    end);
+
+  Assert.Contains(ErrorMessage, 'share one GUID');
 end;
 
 end.
