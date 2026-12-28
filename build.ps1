@@ -14,6 +14,7 @@ $ErrorActionPreference = 'Stop'
 
 $RsVars = 'C:\Program Files (x86)\Embarcadero\Studio\37.0\bin\rsvars.bat'
 $WslDistro = 'Ubuntu'
+$Wsl = Join-Path $env:SystemRoot 'System32\wsl.exe'
 $TimeoutMinutes = 5
 $TestsFolder = Join-Path $PSScriptRoot 'tests'
 $ProjectName = 'Collections4D.Tests'
@@ -23,7 +24,8 @@ $FixtureNames = @($Fixtures | ForEach-Object { $_ -split ',' } | ForEach-Object 
 function Invoke-Build([string]$TargetPlatform) {
     Write-Host "=== Build $TargetPlatform $Config ==="
     $project = Join-Path $TestsFolder "$ProjectName.dproj"
-    $command = "call ""$RsVars"" && msbuild ""$project"" /t:Build /p:Config=$Config /p:Platform=$TargetPlatform /v:minimal /nr:false 2>&1"
+    # Without the variable cmd prefers a program in the current folder to the one of Delphi
+    $command = "set ""NoDefaultCurrentDirectoryInExePath=1"" && call ""$RsVars"" && msbuild ""$project"" /t:Build /p:Config=$Config /p:Platform=$TargetPlatform /v:minimal /nr:false 2>&1"
     $output = & cmd /c $command
     $buildExitCode = $LASTEXITCODE
     $output | ForEach-Object { Write-Host $_ }
@@ -40,7 +42,7 @@ function Invoke-Build([string]$TargetPlatform) {
 }
 
 function Get-WslPath([string]$WindowsPath) {
-    $linuxPath = (& wsl -d $WslDistro -- wslpath -a ($WindowsPath -replace '\\', '/') | Out-String).Trim()
+    $linuxPath = (& $Wsl -d $WslDistro --exec wslpath -a ($WindowsPath -replace '\\', '/') | Out-String).Trim()
     if ($LASTEXITCODE -ne 0 -or -not $linuxPath) {
         throw "Cannot convert $WindowsPath to a WSL path"
     }
@@ -59,7 +61,7 @@ function Invoke-TimedProgram([string]$FileName, [string]$Arguments, [string]$Lin
         & taskkill /PID $process.Id /T /F | Out-Null
         if ($LinuxPath) {
             # Ending wsl.exe does not end the program inside the distribution
-            & wsl -d $WslDistro --exec pkill -f ([regex]::Escape($LinuxPath)) | Out-Null
+            & $Wsl -d $WslDistro --exec pkill -f ([regex]::Escape($LinuxPath)) | Out-Null
         }
         throw "The test program ran longer than $TimeoutMinutes minutes and was stopped"
     }
@@ -73,8 +75,8 @@ function Invoke-Tests([string]$TargetPlatform) {
 
     if ($TargetPlatform -eq 'Linux64') {
         $linuxBinary = Get-WslPath (Join-Path $outputFolder $ProjectName)
-        & wsl -d $WslDistro -- chmod +x $linuxBinary
-        $exitCode = Invoke-TimedProgram 'wsl.exe' "-d $WslDistro --exec ""$linuxBinary"" $arguments" $linuxBinary
+        & $Wsl -d $WslDistro --exec chmod +x $linuxBinary
+        $exitCode = Invoke-TimedProgram $Wsl "-d $WslDistro --exec ""$linuxBinary"" $arguments" $linuxBinary
     }
     else {
         $exitCode = Invoke-TimedProgram (Join-Path $outputFolder "$ProjectName.exe") $arguments $null

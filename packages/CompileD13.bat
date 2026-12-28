@@ -1,6 +1,8 @@
 @echo off
 rem Builds the Delphi 13 package, which leaves the DCU files in Bin\<Platform>\<Debug|Release>.
 setlocal EnableExtensions DisableDelayedExpansion
+rem Without this, cmd prefers a program in the current folder to the one of Delphi.
+set "NoDefaultCurrentDirectoryInExePath=1"
 
 set "PackageProject=%~dp0D13\Collections4D.dproj"
 for %%I in ("%~dp0..\Bin") do set "BinFolder=%%~fI"
