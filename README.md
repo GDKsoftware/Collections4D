@@ -1,6 +1,6 @@
-<img src="logo.png" align="right" width="128" alt="Collections4D logo"/>
-
 # Collections4D
+
+<img src="logo.png" align="right" width="128" alt="Collections4D logo"/>
 
 Collections4D is a small library for Delphi with three parts: collections, queries and a dependency container. You use everything through interfaces and records, so you do not have to free the collections yourself. All collections and the container can be shared between threads. The library uses only the units that come with Delphi.
 
